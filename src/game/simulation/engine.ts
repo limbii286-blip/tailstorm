@@ -1,0 +1,431 @@
+import { ARENA } from '../constants';
+import { ENEMIES } from '../data/enemies';
+import { STARTER_SQUADS } from '../data/relics';
+import { getWaveDef } from '../data/waves';
+import { computeSynergies } from '../data/synergies';
+import { clamp } from '../rng';
+import type { ControlMode, InputState, PersistentData, RunState } from '../types';
+import {
+  spawnEnemy,
+  spawnParticles,
+  spawnRingParticle,
+  updateEnemies,
+  updateHeroesCombat,
+  updatePickups,
+  updateProjectiles,
+  updateVfx,
+  updateWaveSpawning,
+  updateZones,
+  type CombatCallbacks,
+} from './combat';
+import {
+  applyBetweenWaveHealing,
+  computeWaveRewardGold,
+  createHeroInstance,
+  refreshSquadStats,
+  rollHeroShop,
+  rollRelicDraftOptions,
+  rollRelicShop,
+} from './shop';
+import { initSnakePositions, updateSnakeMovement } from './snake';
+
+const STORAGE_KEY = 'tailstorm_save_v1';
+
+export interface EngineCallbacks extends CombatCallbacks {
+  onWallBounce?: (x: number, y: number, angle: number) => void;
+  onDash?: (x: number, y: number, gale4: boolean) => void;
+  onWaveStart?: (wave: number, isBoss: boolean) => void;
+  onWaveClear?: (wave: number) => void;
+  onVictory?: () => void;
+  onGameOver?: () => void;
+  onStateChange?: () => void;
+}
+
+export function loadPersistentData(): PersistentData {
+  const defaults: PersistentData = {
+    bestWave: 1,
+    bestScore: 0,
+    totalRuns: 0,
+    victories: 0,
+    sfxEnabled: true,
+    musicEnabled: true,
+    controlMode: 'keys',
+  };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
+}
+
+export function savePersistentData(data: PersistentData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+export function createInitialRunState(
+  starterId = 'meadow_scouts',
+  controlMode: ControlMode = 'keys',
+): RunState {
+  const starter = STARTER_SQUADS.find((s) => s.id === starterId) ?? STARTER_SQUADS[0];
+
+  const state: RunState = {
+    phase: 'title',
+    paused: false,
+    wave: 1,
+    endless: false,
+    biome: 'meadow',
+    score: 0,
+    gold: 6,
+    rerollCost: 2,
+    freeRerolls: 0,
+    controlMode,
+
+    squad: [],
+    trail: [],
+    headAngle: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
+    hasteTimer: 0,
+    frenzyTimer: 0,
+    invulnTimer: 0,
+
+    relics: [],
+    shopSlots: [],
+    relicShopSlots: [],
+    relicDraftOptions: [],
+
+    enemies: [],
+    projectiles: [],
+    zones: [],
+    pickups: [],
+    particles: [],
+    floatingTexts: [],
+    lightningArcs: [],
+
+    pendingGroups: [],
+    waveElapsed: 0,
+    waveTotalEnemies: 0,
+    waveBannerTimer: 0,
+    waveClearTimer: 0,
+    bossBannerTimer: 0,
+    bossBannerName: '',
+
+    cameraShake: 0,
+    hitstopTimer: 0,
+    coinCombo: 0,
+    coinComboTimer: 0,
+
+    stats: {
+      enemiesDefeated: 0,
+      goldEarned: 0,
+      mergesCompleted: 0,
+      damageDealt: 0,
+    },
+    tutorial: {
+      steered: false,
+      dashed: false,
+      hintAlpha: 1,
+    },
+    nextUid: 1,
+  };
+
+  for (const heroId of starter.heroIds) {
+    state.squad.push(createHeroInstance(state.nextUid++, heroId, 1, state));
+  }
+  refreshSquadStats(state);
+  state.trail = initSnakePositions(
+    state.squad,
+    ARENA.x + ARENA.w * 0.45,
+    ARENA.y + ARENA.h * 0.52,
+    0,
+  );
+  return state;
+}
+
+export class GameEngine {
+  public state: RunState;
+  public persistent: PersistentData;
+  public callbacks: EngineCallbacks;
+  public selectedStarterId = STARTER_SQUADS[0].id;
+
+  constructor(callbacks: EngineCallbacks = {}) {
+    this.persistent = loadPersistentData();
+    this.callbacks = callbacks;
+    this.state = createInitialRunState(this.selectedStarterId, this.persistent.controlMode);
+  }
+
+  public startRun(starterId: string): void {
+    this.selectedStarterId = starterId;
+    this.state = createInitialRunState(starterId, this.persistent.controlMode);
+    this.persistent.totalRuns += 1;
+    savePersistentData(this.persistent);
+    this.startWave(1);
+    this.callbacks.onStateChange?.();
+  }
+
+  public startWave(waveNum: number): void {
+    const waveDef = getWaveDef(waveNum);
+    this.state.wave = waveNum;
+    this.state.biome = waveDef.biome;
+    this.state.phase = 'wave';
+    this.state.paused = false;
+    this.state.enemies = [];
+    this.state.projectiles = [];
+    this.state.zones = [];
+    this.state.pickups = [];
+    this.state.lightningArcs = [];
+    this.state.pendingGroups = waveDef.groups.map((g) => ({ ...g }));
+    this.state.waveElapsed = 0;
+    this.state.waveTotalEnemies = waveDef.groups.reduce((s, g) => s + g.count, 0);
+    this.state.waveBannerTimer = 2.0;
+    this.state.waveClearTimer = 0;
+    this.state.dashTimer = 0;
+    this.state.dashCooldown = 0;
+    this.state.invulnTimer = 1.0;
+
+    if (waveDef.isBossWave && waveDef.bossKind) {
+      this.state.bossBannerTimer = 2.4;
+      this.state.bossBannerName = ENEMIES[waveDef.bossKind].name;
+    } else {
+      this.state.bossBannerTimer = 0;
+      this.state.bossBannerName = '';
+    }
+
+    // Center snake cleanly
+    this.state.headAngle = 0;
+    this.state.trail = initSnakePositions(
+      this.state.squad,
+      ARENA.x + ARENA.w * 0.42,
+      ARENA.y + ARENA.h * 0.55,
+      0,
+    );
+
+    this.callbacks.onWaveStart?.(waveNum, waveDef.isBossWave);
+    this.callbacks.onStateChange?.();
+  }
+
+  public update(rawDt: number, input: InputState): void {
+    const dt = clamp(rawDt, 0, 0.05);
+    if (this.state.paused) return;
+
+    if (this.state.phase === 'title') {
+      // Gentle attract-mode slither on the title background
+      const t = performance.now() * 0.001;
+      const attractInput: InputState = {
+        left: Math.sin(t * 0.9) > 0.35,
+        right: Math.sin(t * 0.9) < -0.35,
+        dashPressed: false,
+        mouseX: 0,
+        mouseY: 0,
+        mouseActive: false,
+      };
+      this.state.controlMode = 'keys';
+      updateSnakeMovement(this.state, attractInput, dt);
+      updateVfx(this.state, dt);
+      return;
+    }
+
+    if (this.state.phase !== 'wave' && this.state.phase !== 'wave_clear') {
+      return;
+    }
+
+    if (this.state.cameraShake > 0) {
+      this.state.cameraShake = Math.max(0, this.state.cameraShake - dt * 28);
+    }
+    if (this.state.waveBannerTimer > 0) {
+      this.state.waveBannerTimer = Math.max(0, this.state.waveBannerTimer - dt);
+    }
+    if (this.state.bossBannerTimer > 0) {
+      this.state.bossBannerTimer = Math.max(0, this.state.bossBannerTimer - dt);
+    }
+
+    if (this.state.hitstopTimer > 0) {
+      this.state.hitstopTimer = Math.max(0, this.state.hitstopTimer - dt);
+      return;
+    }
+
+    // Tutorial fade-out once player steers & dashes
+    if (this.state.wave === 1 && this.state.tutorial.steered && this.state.tutorial.dashed) {
+      this.state.tutorial.hintAlpha = Math.max(0, this.state.tutorial.hintAlpha - dt * 1.4);
+    }
+
+    updateSnakeMovement(this.state, input, dt, {
+      onWallBounce: (x, y, ang) => {
+        spawnParticles(this.state, x, y, '#FFE066', 6, 95, 4, 0.28);
+        this.callbacks.onWallBounce?.(x, y, ang);
+
+        if (this.state.relics.includes('spiky_saddle')) {
+          for (let k = 0; k < 6; k++) {
+            const spikeAng = ang + ((k - 2.5) / 3) * 0.9;
+            this.state.projectiles.push({
+              uid: this.state.nextUid++,
+              fromPlayer: true,
+              kind: 'arrow',
+              x,
+              y,
+              vx: Math.cos(spikeAng) * 340,
+              vy: Math.sin(spikeAng) * 340,
+              radius: 7,
+              damage: 16 + this.state.wave * 2,
+              life: 0.75,
+              maxLife: 0.75,
+              pierce: 2,
+              bouncesLeft: 0,
+              color: '#10B981',
+              hitIds: new Set(),
+            });
+          }
+        }
+      },
+      onDash: (x, y, gale4) => {
+        spawnRingParticle(this.state, x, y, '#A5F3FC', 42, 0.28);
+        spawnParticles(this.state, x, y, '#FFFFFF', 10, 130, 4, 0.3);
+        this.callbacks.onDash?.(x, y, gale4);
+
+        if (gale4) {
+          for (const hero of this.state.squad) {
+            if (!hero.alive) continue;
+            this.state.projectiles.push({
+              uid: this.state.nextUid++,
+              fromPlayer: true,
+              ownerHeroUid: hero.uid,
+              kind: 'wind_blade',
+              x: hero.x,
+              y: hero.y,
+              vx: Math.cos(hero.angle) * 420,
+              vy: Math.sin(hero.angle) * 420,
+              radius: 9,
+              damage: 20 + this.state.wave * 3,
+              life: 0.7,
+              maxLife: 0.7,
+              pierce: 3,
+              bouncesLeft: 0,
+              color: '#34D399',
+              hitIds: new Set(),
+            });
+          }
+        }
+      },
+    });
+
+    if (this.state.phase === 'wave') {
+      updateWaveSpawning(this.state, dt);
+      updateHeroesCombat(this.state, dt, this.callbacks);
+      updateEnemies(this.state, dt, this.callbacks);
+      updateProjectiles(this.state, dt, this.callbacks);
+      updateZones(this.state, dt, this.callbacks);
+      updatePickups(this.state, dt, false, this.callbacks);
+      updateVfx(this.state, dt);
+
+      // Check defeat
+      if (this.state.squad.every((h) => !h.alive)) {
+        this.triggerGameOver();
+        return;
+      }
+
+      // Check wave clear
+      if (this.state.pendingGroups.length === 0 && this.state.enemies.length === 0) {
+        this.state.phase = 'wave_clear';
+        this.state.waveClearTimer = 1.2;
+        this.state.projectiles = [];
+        this.state.zones = [];
+        this.callbacks.onWaveClear?.(this.state.wave);
+      }
+    } else if (this.state.phase === 'wave_clear') {
+      updatePickups(this.state, dt, true, this.callbacks);
+      updateVfx(this.state, dt);
+      this.state.waveClearTimer -= dt;
+      if (this.state.waveClearTimer <= 0) {
+        this.finishWaveClear();
+      }
+    }
+  }
+
+  private finishWaveClear(): void {
+    const reward = computeWaveRewardGold(this.state);
+    this.state.gold += reward;
+    this.state.stats.goldEarned += reward;
+    this.state.score += 100 + this.state.wave * 25;
+    applyBetweenWaveHealing(this.state);
+
+    if (this.state.wave > this.persistent.bestWave) {
+      this.persistent.bestWave = this.state.wave;
+    }
+    if (this.state.score > this.persistent.bestScore) {
+      this.persistent.bestScore = this.state.score;
+    }
+
+    // Wave 20 victory!
+    if (this.state.wave === 20 && !this.state.endless) {
+      this.state.phase = 'victory';
+      this.persistent.victories += 1;
+      savePersistentData(this.persistent);
+      this.callbacks.onVictory?.();
+      this.callbacks.onStateChange?.();
+      return;
+    }
+
+    savePersistentData(this.persistent);
+
+    // Boss waves (5, 10, 15, or 25/30... in endless) trigger free Relic Draft first
+    const waveDef = getWaveDef(this.state.wave);
+    if (waveDef.isBossWave) {
+      const options = rollRelicDraftOptions(this.state.relics, 3);
+      if (options.length > 0) {
+        this.state.relicDraftOptions = options;
+        this.state.phase = 'relic_draft';
+        this.callbacks.onStateChange?.();
+        return;
+      }
+    }
+
+    this.openShop();
+  }
+
+  public openShop(): void {
+    this.state.phase = 'shop';
+    this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
+    this.state.shopSlots = rollHeroShop(this.state.wave + 1, this.state.shopSlots);
+    this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);
+    this.callbacks.onStateChange?.();
+  }
+
+  public continueEndless(): void {
+    this.state.endless = true;
+    this.openShop();
+  }
+
+  public triggerGameOver(): void {
+    this.state.phase = 'gameover';
+    if (this.state.wave > this.persistent.bestWave) {
+      this.persistent.bestWave = this.state.wave;
+    }
+    if (this.state.score > this.persistent.bestScore) {
+      this.persistent.bestScore = this.state.score;
+    }
+    savePersistentData(this.persistent);
+    this.callbacks.onGameOver?.();
+    this.callbacks.onStateChange?.();
+  }
+
+  public setControlMode(mode: ControlMode): void {
+    this.state.controlMode = mode;
+    this.persistent.controlMode = mode;
+    savePersistentData(this.persistent);
+    this.callbacks.onStateChange?.();
+  }
+
+  public getSynergies() {
+    return computeSynergies(this.state.squad);
+  }
+
+  public spawnDebugEnemyForTest(kind: Parameters<typeof spawnEnemy>[1]): void {
+    spawnEnemy(this.state, kind, ARENA.x + 200, ARENA.y + 200, 1, 1, 0);
+  }
+}

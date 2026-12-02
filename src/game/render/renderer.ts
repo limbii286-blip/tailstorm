@@ -1,0 +1,334 @@
+import {
+  ARENA,
+  CANVAS_H,
+  CANVAS_W,
+  ENEMY_BULLET_COLOR,
+  ENEMY_BULLET_CORE,
+  INK_COLOR,
+} from '../constants';
+import type { RunState } from '../types';
+import { drawArena } from './arena';
+import { drawHero } from './characters';
+import { drawEnemy } from './enemies';
+import { drawCircleOutline, drawStar } from './palette';
+
+export function renderGame(
+  ctx: CanvasRenderingContext2D,
+  state: RunState,
+  time: number,
+): void {
+  ctx.save();
+
+  // Screen shake
+  if (state.cameraShake > 0.2) {
+    const sx = (Math.random() - 0.5) * state.cameraShake * 1.4;
+    const sy = (Math.random() - 0.5) * state.cameraShake * 1.4;
+    ctx.translate(sx, sy);
+  }
+
+  // 1. Arena & Biome background
+  drawArena(ctx, state.biome, time, state);
+
+  // 2. Friendly AoE zones (underneath entities)
+  for (const z of state.zones) {
+    if (!z.fromPlayer) continue;
+    ctx.save();
+    if (z.kind === 'fire_pool') {
+      ctx.fillStyle = 'rgba(255, 123, 84, 0.34)';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 159, 28, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (z.kind === 'storm_zone') {
+      ctx.fillStyle = 'rgba(128, 255, 219, 0.22)';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#80FFDB';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+    } else if (z.kind === 'solar_flare') {
+      const t = Math.min(1, z.timer / z.duration);
+      ctx.fillStyle = `rgba(255, 190, 11, ${0.15 + t * 0.28})`;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius * t, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFBE0B';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (z.kind === 'ember_mine') {
+      const pulse = 1 + Math.sin(time * 8 + z.uid) * 0.14;
+      drawCircleOutline(ctx, z.x, z.y, 11 * pulse, '#FF595E', 2.2);
+      drawCircleOutline(ctx, z.x, z.y, 5, '#FFE066', 1.4);
+    }
+    ctx.restore();
+  }
+
+  // 3. Snake Ribbon / Tether between alive heroes
+  const aliveHeroes = state.squad.filter((h) => h.alive);
+  if (aliveHeroes.length >= 2) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const hasStatic = state.relics.includes('static_ribbon');
+    ctx.beginPath();
+    ctx.moveTo(aliveHeroes[0].x, aliveHeroes[0].y);
+    for (let i = 1; i < aliveHeroes.length; i++) {
+      ctx.lineTo(aliveHeroes[i].x, aliveHeroes[i].y);
+    }
+    ctx.strokeStyle = INK_COLOR;
+    ctx.lineWidth = hasStatic ? 12 : 10;
+    ctx.stroke();
+
+    ctx.strokeStyle = hasStatic ? '#22D3EE' : '#FFE8A3';
+    ctx.lineWidth = hasStatic ? 6 : 5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. Pickups
+  for (const p of state.pickups) {
+    const bobY = p.y + Math.sin(p.bobPhase) * 3;
+    if (p.kind === 'gold') {
+      drawCircleOutline(ctx, p.x, bobY, 7.5, '#FFD166', 2);
+      ctx.fillStyle = '#FFF3B0';
+      ctx.beginPath();
+      ctx.arc(p.x - 2, bobY - 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'heart') {
+      drawCircleOutline(ctx, p.x, bobY, 9, '#4ADE80', 2.2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(p.x - 4, bobY - 1.5, 8, 3);
+      ctx.fillRect(p.x - 1.5, bobY - 4, 3, 8);
+    } else {
+      drawStar(ctx, p.x, bobY, 5, 10, 4.5, '#FDE047', INK_COLOR, 2);
+    }
+  }
+
+  // 5. Enemies
+  for (const e of state.enemies) {
+    drawEnemy(ctx, e, time);
+  }
+
+  // 6. Hero Squad (drawn tail-to-head so Head stands on top)
+  for (let i = aliveHeroes.length - 1; i >= 0; i--) {
+    const h = aliveHeroes[i];
+    const isHead = i === 0;
+    drawHero(ctx, h.defId, {
+      x: h.x,
+      y: h.y,
+      angle: h.angle,
+      radius: isHead ? 18 : 15,
+      tier: h.tier,
+      animPhase: h.animPhase,
+      flash: h.flashTimer > 0,
+      isHead,
+      hasShield: h.hasShield,
+    });
+  }
+
+  // Subtle directional chevron ahead of Head
+  if (aliveHeroes.length > 0 && state.phase === 'wave') {
+    const head = aliveHeroes[0];
+    const ax = head.x + Math.cos(state.headAngle) * 28;
+    const ay = head.y + Math.sin(state.headAngle) * 28;
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(state.headAngle);
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-4, -5);
+    ctx.lineTo(-4, 5);
+    ctx.closePath();
+    ctx.fillStyle = state.dashTimer > 0 ? '#67E8F9' : '#FFE066';
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = INK_COLOR;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7. Friendly projectiles
+  for (const p of state.projectiles) {
+    if (!p.fromPlayer) continue;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.kind === 'boomerang') {
+      ctx.rotate(time * 16);
+      drawStar(ctx, 0, 0, 4, p.radius, p.radius * 0.45, p.color, INK_COLOR, 2);
+    } else if (p.kind === 'arrow' || p.kind === 'icicle' || p.kind === 'wind_blade') {
+      ctx.rotate(Math.atan2(p.vy, p.vx));
+      ctx.beginPath();
+      ctx.moveTo(p.radius * 1.6, 0);
+      ctx.lineTo(-p.radius, -p.radius * 0.7);
+      ctx.lineTo(-p.radius * 0.5, 0);
+      ctx.lineTo(-p.radius, p.radius * 0.7);
+      ctx.closePath();
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = INK_COLOR;
+      ctx.stroke();
+    } else {
+      drawCircleOutline(ctx, 0, 0, p.radius, p.color, 2);
+      if (p.glowColor) {
+        ctx.fillStyle = p.glowColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 8. Lightning arcs
+  for (const arc of state.lightningArcs) {
+    if (arc.points.length < 2) continue;
+    ctx.save();
+    ctx.globalAlpha = arc.life / arc.maxLife;
+    ctx.strokeStyle = arc.color;
+    ctx.lineWidth = arc.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(arc.points[0].x, arc.points[0].y);
+    for (let i = 1; i < arc.points.length; i++) {
+      const mx = (arc.points[i - 1].x + arc.points[i].x) / 2 + (Math.random() - 0.5) * 14;
+      const my = (arc.points[i - 1].y + arc.points[i].y) / 2 + (Math.random() - 0.5) * 14;
+      ctx.lineTo(mx, my);
+      ctx.lineTo(arc.points[i].x, arc.points[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 9. PRIORITY HAZARD LAYER: Enemy telegraphs, lasers & magenta-red enemy bullets
+  for (const z of state.zones) {
+    if (z.fromPlayer) continue;
+    ctx.save();
+    if (z.kind === 'lava_pool') {
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#EA580C';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else if (z.kind === 'enemy_slam' || z.kind === 'boom_telegraph') {
+      const t = Math.min(1, z.timer / z.duration);
+      ctx.fillStyle = 'rgba(255, 71, 87, 0.18)';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 71, 87, 0.34)';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius * t, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FF4757';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (z.kind === 'enemy_laser') {
+      const ang = z.angle ?? 0;
+      const len = z.length ?? 500;
+      const x2 = z.x + Math.cos(ang) * len;
+      const y2 = z.y + Math.sin(ang) * len;
+      ctx.lineCap = 'round';
+      if (z.timer < z.duration * 0.72) {
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([12, 8]);
+      } else {
+        ctx.strokeStyle = '#FFE4E6';
+        ctx.lineWidth = z.radius * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(z.x, z.y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#F43F5E';
+        ctx.lineWidth = z.radius * 0.75;
+      }
+      ctx.beginPath();
+      ctx.moveTo(z.x, z.y);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const p of state.projectiles) {
+    if (p.fromPlayer) continue;
+    drawCircleOutline(ctx, p.x, p.y, p.radius, ENEMY_BULLET_COLOR, 2.4);
+    ctx.fillStyle = ENEMY_BULLET_CORE;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 10. Particles & Floating Texts
+  for (const pt of state.particles) {
+    ctx.save();
+    ctx.globalAlpha = pt.alpha;
+    if (pt.ring) {
+      const progress = 1 - pt.life / pt.maxLife;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * (0.35 + progress * 0.65), 0, Math.PI * 2);
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 3.5 * (1 - progress * 0.6);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.textAlign = 'center';
+  for (const ft of state.floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ft.life / ft.maxLife * 1.4);
+    ctx.font = `800 ${Math.round(14 * ft.scale)}px Fredoka, Nunito, sans-serif`;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = INK_COLOR;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+
+  // 11. Wave / Boss / Clear Banners
+  if (state.waveBannerTimer > 0 && state.phase === 'wave') {
+    const alpha = Math.min(1, state.waveBannerTimer * 1.5);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = 'center';
+    ctx.font = '700 36px Fredoka, sans-serif';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = INK_COLOR;
+    const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `WAVE ${state.wave}`;
+    ctx.strokeText(label, CANVAS_W / 2, ARENA.y + 82);
+    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF6B6B' : '#FFE066';
+    ctx.fillText(label, CANVAS_W / 2, ARENA.y + 82);
+    ctx.restore();
+  }
+
+  if (state.phase === 'wave_clear') {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = '700 42px Fredoka, sans-serif';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = INK_COLOR;
+    ctx.strokeText('WAVE CLEAR!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.fillStyle = '#4ADE80';
+    ctx.fillText('WAVE CLEAR!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}

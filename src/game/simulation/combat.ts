@@ -1,0 +1,1870 @@
+import {
+  ARENA,
+  ENEMY_BULLET_COLOR,
+  MAX_FLOATING_TEXTS,
+  MAX_PARTICLES,
+} from '../constants';
+import { ENEMIES } from '../data/enemies';
+import { getHeroDef, getHeroTierMultipliers } from '../data/heroes';
+import { computeSynergies, getSynergyTier } from '../data/synergies';
+import { getWaveDef } from '../data/waves';
+import { clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
+import type {
+  ActiveSynergy,
+  EnemyInstance,
+  EnemyKind,
+  HeroInstance,
+  RunState,
+} from '../types';
+
+export interface CombatCallbacks {
+  onAttack?: (style: string) => void;
+  onHit?: (isCrit: boolean) => void;
+  onEnemyPop?: (isBoss: boolean) => void;
+  onHeroHurt?: () => void;
+  onCoin?: (combo: number) => void;
+  onHeal?: () => void;
+}
+
+export function spawnParticles(
+  state: RunState,
+  x: number,
+  y: number,
+  color: string,
+  count: number,
+  speed = 110,
+  size = 4.5,
+  life = 0.42,
+): void {
+  for (let i = 0; i < count; i++) {
+    if (state.particles.length >= MAX_PARTICLES) state.particles.shift();
+    const ang = Math.random() * Math.PI * 2;
+    const spd = randRange(speed * 0.35, speed * 1.15);
+    state.particles.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      size: randRange(size * 0.65, size * 1.3),
+      color,
+      alpha: 1,
+      life,
+      maxLife: life,
+    });
+  }
+}
+
+export function spawnRingParticle(
+  state: RunState,
+  x: number,
+  y: number,
+  color: string,
+  size = 38,
+  life = 0.3,
+): void {
+  if (state.particles.length >= MAX_PARTICLES) state.particles.shift();
+  state.particles.push({
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    size,
+    color,
+    alpha: 0.85,
+    life,
+    maxLife: life,
+    ring: true,
+  });
+}
+
+export function spawnFloatingText(
+  state: RunState,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  scale = 1,
+): void {
+  if (state.floatingTexts.length >= MAX_FLOATING_TEXTS) {
+    state.floatingTexts.shift();
+  }
+  state.floatingTexts.push({
+    x: x + randRange(-8, 8),
+    y: y - 8,
+    vy: -38,
+    text,
+    color,
+    scale,
+    life: 0.72,
+    maxLife: 0.72,
+  });
+}
+
+export function spawnEnemy(
+  state: RunState,
+  kind: EnemyKind,
+  x: number,
+  y: number,
+  hpScale: number,
+  speedScale: number,
+  spawnDelay = 0.55,
+): EnemyInstance {
+  const def = ENEMIES[kind];
+  const hp = Math.round(def.baseHp * hpScale);
+  const enemy: EnemyInstance = {
+    uid: state.nextUid++,
+    kind,
+    isBoss: def.isBoss,
+    name: def.name,
+    x: clamp(x, ARENA.x + def.radius + 10, ARENA.x + ARENA.w - def.radius - 10),
+    y: clamp(y, ARENA.y + def.radius + 10, ARENA.y + ARENA.h - def.radius - 10),
+    vx: 0,
+    vy: 0,
+    angle: Math.random() * Math.PI * 2,
+    radius: def.radius,
+    hp,
+    maxHp: hp,
+    speed: def.speed * speedScale,
+    contactDamage: Math.round(def.contactDamage * (1 + (state.wave - 1) * 0.035)),
+    spawnDelay,
+    flashTimer: 0,
+    burnTimer: 0,
+    burnDps: 0,
+    chillTimer: 0,
+    aiTimer: randRange(0.7, 1.5),
+    aiState: 'chase',
+    aimAngle: 0,
+    targetX: x,
+    targetY: y,
+    ribbonCooldown: 0,
+    phase2: false,
+  };
+
+  if (kind === 'boss_pyroclast') {
+    enemy.segments = [];
+    for (let i = 0; i < 8; i++) {
+      enemy.segments.push({ x: enemy.x - i * 24, y: enemy.y });
+    }
+    enemy.trail = [{ x: enemy.x, y: enemy.y }];
+  }
+
+  state.enemies.push(enemy);
+  return enemy;
+}
+
+function getSafeSpawnPosition(
+  state: RunState,
+  formation: 'ring' | 'cluster' | 'edges' = 'edges',
+  index = 0,
+  total = 1,
+  clusterCenter?: { x: number; y: number },
+): { x: number; y: number } {
+  const head = state.squad.find((h) => h.alive) ?? state.squad[0];
+  const hx = head ? head.x : ARENA.x + ARENA.w / 2;
+  const hy = head ? head.y : ARENA.y + ARENA.h / 2;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let x = ARENA.x + ARENA.w / 2;
+    let y = ARENA.y + ARENA.h / 2;
+
+    if (formation === 'ring') {
+      const ang = (index / Math.max(1, total)) * Math.PI * 2 + Math.random() * 0.3;
+      x = ARENA.x + ARENA.w / 2 + Math.cos(ang) * randRange(220, 360);
+      y = ARENA.y + ARENA.h / 2 + Math.sin(ang) * randRange(130, 210);
+    } else if (formation === 'cluster' && clusterCenter) {
+      x = clusterCenter.x + randRange(-55, 55);
+      y = clusterCenter.y + randRange(-55, 55);
+    } else {
+      const side = Math.floor(Math.random() * 4);
+      if (side === 0) {
+        x = randRange(ARENA.x + 40, ARENA.x + ARENA.w - 40);
+        y = ARENA.y + 42;
+      } else if (side === 1) {
+        x = randRange(ARENA.x + 40, ARENA.x + ARENA.w - 40);
+        y = ARENA.y + ARENA.h - 42;
+      } else if (side === 2) {
+        x = ARENA.x + 42;
+        y = randRange(ARENA.y + 40, ARENA.y + ARENA.h - 40);
+      } else {
+        x = ARENA.x + ARENA.w - 42;
+        y = randRange(ARENA.y + 40, ARENA.y + ARENA.h - 40);
+      }
+    }
+
+    x = clamp(x, ARENA.x + 36, ARENA.x + ARENA.w - 36);
+    y = clamp(y, ARENA.y + 36, ARENA.y + ARENA.h - 36);
+    if (dist(x, y, hx, hy) > 155 || attempt === 7) {
+      return { x, y };
+    }
+  }
+  return { x: ARENA.x + 60, y: ARENA.y + 60 };
+}
+
+export function updateWaveSpawning(state: RunState, dt: number): void {
+  state.waveElapsed += dt;
+  const waveDef = getWaveDef(state.wave);
+
+  for (let i = state.pendingGroups.length - 1; i >= 0; i--) {
+    const group = state.pendingGroups[i];
+    if (state.waveElapsed >= group.delay) {
+      const clusterCenter =
+        group.formation === 'cluster'
+          ? getSafeSpawnPosition(state, 'edges')
+          : undefined;
+
+      for (let c = 0; c < group.count; c++) {
+        const pos =
+          ENEMIES[group.kind].isBoss
+            ? { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 130 }
+            : getSafeSpawnPosition(state, group.formation, c, group.count, clusterCenter);
+        spawnEnemy(state, group.kind, pos.x, pos.y, waveDef.hpScale, waveDef.speedScale);
+      }
+      state.pendingGroups.splice(i, 1);
+    }
+  }
+}
+
+export function damageEnemy(
+  state: RunState,
+  enemy: EnemyInstance,
+  rawAmount: number,
+  synergies: readonly ActiveSynergy[],
+  options: {
+    ownerHeroUid?: number;
+    isCrit?: boolean;
+    applyChill?: boolean;
+    applyBurn?: boolean;
+    knockbackX?: number;
+    knockbackY?: number;
+    callbacks?: CombatCallbacks;
+  } = {},
+): void {
+  if (enemy.hp <= 0 || enemy.spawnDelay > 0) return;
+
+  const frostTier = getSynergyTier(synergies, 'frost');
+  const blazeTier = getSynergyTier(synergies, 'blaze');
+
+  let dmg = rawAmount;
+  if (enemy.chillTimer > 0) {
+    if (frostTier >= 4) dmg *= 1.3;
+    if (state.relics.includes('frostbite_core')) dmg *= 1.25;
+  }
+  const finalDmg = Math.max(1, Math.round(dmg));
+  enemy.hp -= finalDmg;
+  enemy.flashTimer = 0.09;
+  state.stats.damageDealt += finalDmg;
+
+  if (options.ownerHeroUid !== undefined) {
+    const owner = state.squad.find((h) => h.uid === options.ownerHeroUid);
+    if (owner) owner.totalDamage += finalDmg;
+  }
+
+  if (options.applyChill || frostTier >= 2) {
+    enemy.chillTimer = Math.max(enemy.chillTimer, 2.4);
+  }
+  if (options.applyBurn || blazeTier >= 2) {
+    const wickMult = state.relics.includes('wildfire_wick') ? 1.6 : 1;
+    enemy.burnTimer = Math.max(enemy.burnTimer, state.relics.includes('wildfire_wick') ? 3.5 : 2.5);
+    enemy.burnDps = Math.max(enemy.burnDps, (6 + state.wave * 1.1) * wickMult);
+  }
+
+  if (options.knockbackX || options.knockbackY) {
+    const resist = enemy.isBoss ? 0.12 : 1;
+    const vMult = getSynergyTier(synergies, 'vanguard') >= 2 ? 1.35 : 1;
+    enemy.x = clamp(
+      enemy.x + (options.knockbackX ?? 0) * resist * vMult,
+      ARENA.x + enemy.radius + 6,
+      ARENA.x + ARENA.w - enemy.radius - 6,
+    );
+    enemy.y = clamp(
+      enemy.y + (options.knockbackY ?? 0) * resist * vMult,
+      ARENA.y + enemy.radius + 6,
+      ARENA.y + ARENA.h - enemy.radius - 6,
+    );
+  }
+
+  spawnFloatingText(
+    state,
+    enemy.x,
+    enemy.y - enemy.radius * 0.6,
+    options.isCrit ? `${finalDmg}!` : `${finalDmg}`,
+    options.isCrit ? '#FFE066' : '#FFFFFF',
+    options.isCrit ? 1.25 : 0.95,
+  );
+  options.callbacks?.onHit?.(Boolean(options.isCrit));
+
+  if (enemy.hp <= 0) {
+    handleEnemyDeath(state, enemy, synergies, options.callbacks);
+  }
+}
+
+function handleEnemyDeath(
+  state: RunState,
+  enemy: EnemyInstance,
+  synergies: readonly ActiveSynergy[],
+  callbacks?: CombatCallbacks,
+): void {
+  const def = ENEMIES[enemy.kind];
+  state.stats.enemiesDefeated += 1;
+  state.score += def.scoreValue;
+  callbacks?.onEnemyPop?.(enemy.isBoss);
+
+  spawnParticles(state, enemy.x, enemy.y, def.primaryColor, enemy.isBoss ? 34 : 12, enemy.isBoss ? 240 : 140, enemy.isBoss ? 7 : 4.5, 0.5);
+  spawnRingParticle(state, enemy.x, enemy.y, def.primaryColor, enemy.radius * 1.8, 0.28);
+
+  if (enemy.isBoss) {
+    state.cameraShake = Math.max(state.cameraShake, 12);
+    state.hitstopTimer = Math.max(state.hitstopTimer, 0.045);
+  }
+
+  // Blaze-4 explosion
+  if (enemy.burnTimer > 0 && getSynergyTier(synergies, 'blaze') >= 4) {
+    spawnRingParticle(state, enemy.x, enemy.y, '#FF6B35', 74, 0.32);
+    spawnParticles(state, enemy.x, enemy.y, '#FF9F1C', 14, 170, 5, 0.4);
+    for (const other of state.enemies) {
+      if (other.uid !== enemy.uid && other.hp > 0 && other.spawnDelay <= 0) {
+        if (dist(enemy.x, enemy.y, other.x, other.y) <= 78 + other.radius) {
+          damageEnemy(state, other, 24 + state.wave * 3, synergies, { callbacks });
+        }
+      }
+    }
+  }
+
+  // Frost-4 shatter shards
+  if (enemy.chillTimer > 0 && getSynergyTier(synergies, 'frost') >= 4) {
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.4;
+      state.projectiles.push({
+        uid: state.nextUid++,
+        fromPlayer: true,
+        kind: 'ice_shard',
+        x: enemy.x,
+        y: enemy.y,
+        vx: Math.cos(ang) * 320,
+        vy: Math.sin(ang) * 320,
+        radius: 6,
+        damage: 16 + state.wave * 2,
+        life: 0.65,
+        maxLife: 0.65,
+        pierce: 1,
+        bouncesLeft: 0,
+        color: '#67E8F9',
+        hitIds: new Set([enemy.uid]),
+        applyChill: true,
+      });
+    }
+  }
+
+  // Splitter Slime splits into 2 Slimes
+  if (enemy.kind === 'splitter_slime') {
+    const waveDef = getWaveDef(state.wave);
+    for (const offset of [-18, 18]) {
+      spawnEnemy(
+        state,
+        'slime_hopper',
+        enemy.x + offset,
+        enemy.y + (Math.random() - 0.5) * 20,
+        waveDef.hpScale * 0.65,
+        waveDef.speedScale * 1.1,
+        0.15,
+      );
+    }
+  }
+
+  // Vampiric Fang heal
+  if (state.relics.includes('vampiric_fang') && Math.random() < 0.2) {
+    const wounded = state.squad.filter((h) => h.alive && h.hp < h.maxHp);
+    if (wounded.length > 0) {
+      const target = wounded[Math.floor(Math.random() * wounded.length)];
+      const heal = Math.max(4, Math.round(target.maxHp * 0.06));
+      target.hp = Math.min(target.maxHp, target.hp + heal);
+      spawnFloatingText(state, target.x, target.y - 16, `+${heal}`, '#4ADE80', 0.9);
+    }
+  }
+
+  // Pickups
+  const coinCount = enemy.isBoss ? 8 : Math.random() < def.goldChance ? 1 : 0;
+  for (let i = 0; i < coinCount; i++) {
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: 'gold',
+      x: enemy.x + randRange(-12, 12),
+      y: enemy.y + randRange(-12, 12),
+      vx: randRange(-60, 60),
+      vy: randRange(-60, 60),
+      value: 1,
+      life: 18,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  if (enemy.isBoss || Math.random() < 0.075) {
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: 'heart',
+      x: enemy.x,
+      y: enemy.y,
+      vx: randRange(-35, 35),
+      vy: randRange(-35, 35),
+      value: 20,
+      life: 18,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  } else if (Math.random() < 0.025) {
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: 'star',
+      x: enemy.x,
+      y: enemy.y,
+      vx: randRange(-35, 35),
+      vy: randRange(-35, 35),
+      value: 1,
+      life: 16,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
+export function damageHero(
+  state: RunState,
+  hero: HeroInstance,
+  amount: number,
+  callbacks?: CombatCallbacks,
+): void {
+  if (!hero.alive || state.invulnTimer > 0) return;
+
+  if (hero.hasShield) {
+    hero.hasShield = false;
+    hero.shieldTimer = 8;
+    spawnRingParticle(state, hero.x, hero.y, '#60A5FA', 32, 0.25);
+    spawnFloatingText(state, hero.x, hero.y - 16, 'BLOCKED!', '#60A5FA', 0.95);
+    return;
+  }
+
+  const dmg = Math.max(1, Math.round(amount));
+  hero.hp -= dmg;
+  hero.flashTimer = 0.14;
+  state.cameraShake = Math.max(state.cameraShake, 5.5);
+  callbacks?.onHeroHurt?.();
+  spawnFloatingText(state, hero.x, hero.y - 18, `-${dmg}`, '#FF4D6D', 1.05);
+  spawnParticles(state, hero.x, hero.y, '#FF4D6D', 7, 95, 4, 0.35);
+
+  if (hero.hp <= 0) {
+    hero.hp = 0;
+    hero.alive = false;
+    spawnParticles(state, hero.x, hero.y, '#FFFFFF', 16, 130, 5, 0.45);
+    spawnFloatingText(state, hero.x, hero.y - 24, 'K.O.!', '#FF4D6D', 1.25);
+  }
+}
+
+function findNearestEnemy(
+  state: RunState,
+  x: number,
+  y: number,
+  maxRange: number,
+): EnemyInstance | null {
+  let best: EnemyInstance | null = null;
+  let bestD2 = maxRange * maxRange;
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.spawnDelay > 0) continue;
+    const d2 = distSq(x, y, e.x, e.y);
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function findHighestHpEnemy(
+  state: RunState,
+  x: number,
+  y: number,
+  maxRange: number,
+): EnemyInstance | null {
+  let best: EnemyInstance | null = null;
+  let bestHp = -1;
+  const r2 = maxRange * maxRange;
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.spawnDelay > 0) continue;
+    if (distSq(x, y, e.x, e.y) <= r2 && e.hp > bestHp) {
+      bestHp = e.hp;
+      best = e;
+    }
+  }
+  return best;
+}
+
+function findDensestEnemy(
+  state: RunState,
+  x: number,
+  y: number,
+  maxRange: number,
+): EnemyInstance | null {
+  let best: EnemyInstance | null = null;
+  let bestScore = -1;
+  const r2 = maxRange * maxRange;
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.spawnDelay > 0) continue;
+    if (distSq(x, y, e.x, e.y) > r2) continue;
+    let neighbors = 0;
+    for (const o of state.enemies) {
+      if (o.hp > 0 && o.spawnDelay <= 0 && distSq(e.x, e.y, o.x, o.y) < 90 * 90) {
+        neighbors++;
+      }
+    }
+    if (neighbors > bestScore) {
+      bestScore = neighbors;
+      best = e;
+    }
+  }
+  return best;
+}
+
+export function fireHeroAttack(
+  state: RunState,
+  hero: HeroInstance,
+  heroIndex: number,
+  synergies: readonly ActiveSynergy[],
+  callbacks?: CombatCallbacks,
+): boolean {
+  const def = getHeroDef(hero.defId);
+  const mult = getHeroTierMultipliers(hero.tier);
+  const rangerTier = getSynergyTier(synergies, 'ranger');
+  const arcaneTier = getSynergyTier(synergies, 'arcane');
+  const prismBounce = state.relics.includes('prism_lens') ? 1 : 0;
+  const rangerPierce = rangerTier >= 4 ? 1 : 0;
+
+  let range = def.range;
+  if (def.traits.includes('ranger') || rangerTier >= 2) {
+    if (rangerTier >= 2) range *= 1.15;
+  }
+
+  let dmg = def.baseDamage * mult.dmg;
+  if (def.traits.includes('arcane')) {
+    if (arcaneTier === 2) dmg *= 1.25;
+    else if (arcaneTier === 4) dmg *= 1.55;
+  } else if (arcaneTier >= 2) {
+    dmg *= arcaneTier === 4 ? 1.25 : 1.12;
+  }
+
+  const aoeScale = arcaneTier >= 2 ? 1.25 : 1;
+
+  const target =
+    def.attackStyle === 'icicle_snipe'
+      ? findHighestHpEnemy(state, hero.x, hero.y, range)
+      : def.attackStyle === 'solar_flare'
+        ? findDensestEnemy(state, hero.x, hero.y, range)
+        : findNearestEnemy(state, hero.x, hero.y, range);
+
+  // Mine-dropper and healer can act even when enemies are slightly farther
+  const needsTarget =
+    def.attackStyle !== 'ember_mine' && def.attackStyle !== 'heal_spore';
+  if (needsTarget && !target) return false;
+
+  const aimAngle = target
+    ? Math.atan2(target.y - hero.y, target.x - hero.x)
+    : hero.angle;
+
+  callbacks?.onAttack?.(def.attackStyle);
+
+  switch (def.attackStyle) {
+    case 'spin_slash': {
+      const spinRadius = (hero.tier === 1 ? 95 : hero.tier === 2 ? 124 : 148) * aoeScale;
+      spawnRingParticle(state, hero.x, hero.y, def.primaryColor, spinRadius, 0.25);
+      spawnParticles(state, hero.x, hero.y, def.accentColor, 10, 140, 4, 0.28);
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0 && dist(hero.x, hero.y, e.x, e.y) <= spinRadius + e.radius) {
+          const ang = Math.atan2(e.y - hero.y, e.x - hero.x);
+          damageEnemy(state, e, dmg, synergies, {
+            ownerHeroUid: hero.uid,
+            knockbackX: Math.cos(ang) * 24,
+            knockbackY: Math.sin(ang) * 24,
+            callbacks,
+          });
+        }
+      }
+      if (hero.tier >= 2) {
+        const needleCount = hero.tier === 2 ? 4 : 8;
+        for (let i = 0; i < needleCount; i++) {
+          const ang = (i / needleCount) * Math.PI * 2 + hero.animPhase;
+          state.projectiles.push({
+            uid: state.nextUid++,
+            fromPlayer: true,
+            ownerHeroUid: hero.uid,
+            kind: 'arrow',
+            x: hero.x,
+            y: hero.y,
+            vx: Math.cos(ang) * 340,
+            vy: Math.sin(ang) * 340,
+            radius: 6,
+            damage: dmg * 0.55,
+            life: 0.55,
+            maxLife: 0.55,
+            pierce: (hero.tier === 3 ? 2 : 1) + rangerPierce,
+            bouncesLeft: prismBounce,
+            color: def.primaryColor,
+            hitIds: new Set(),
+          });
+        }
+      }
+      break;
+    }
+
+    case 'twin_arrows': {
+      const count = hero.tier === 1 ? 2 : hero.tier === 2 ? 3 : 5;
+      const spread = 0.14;
+      for (let i = 0; i < count; i++) {
+        const offset = (i - (count - 1) / 2) * spread;
+        const ang = aimAngle + offset;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'arrow',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 440,
+          vy: Math.sin(ang) * 440,
+          radius: 6,
+          damage: dmg,
+          life: 1.0,
+          maxLife: 1.0,
+          pierce: (hero.tier === 3 ? 2 : 1) + rangerPierce,
+          bouncesLeft: prismBounce,
+          color: def.primaryColor,
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+
+    case 'bouncing_fire': {
+      const count = hero.tier;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.25;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'fireball',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 310,
+          vy: Math.sin(ang) * 310,
+          radius: hero.tier === 3 ? 11 : 9,
+          damage: dmg,
+          life: 1.45,
+          maxLife: 1.45,
+          pierce: 1 + rangerPierce,
+          bouncesLeft: 1 + prismBounce,
+          color: '#FF7B54',
+          glowColor: '#FFD166',
+          hitIds: new Set(),
+          applyBurn: true,
+          leaveFirePool: true,
+        });
+      }
+      break;
+    }
+
+    case 'frost_pulse': {
+      const r = (hero.tier === 1 ? 115 : hero.tier === 2 ? 150 : 175) * aoeScale;
+      spawnRingParticle(state, hero.x, hero.y, '#72EFDD', r, 0.32);
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0 && dist(hero.x, hero.y, e.x, e.y) <= r + e.radius) {
+          damageEnemy(state, e, dmg, synergies, {
+            ownerHeroUid: hero.uid,
+            applyChill: true,
+            callbacks,
+          });
+        }
+      }
+      if (hero.tier >= 3) {
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          state.projectiles.push({
+            uid: state.nextUid++,
+            fromPlayer: true,
+            ownerHeroUid: hero.uid,
+            kind: 'ice_shard',
+            x: hero.x,
+            y: hero.y,
+            vx: Math.cos(ang) * 300,
+            vy: Math.sin(ang) * 300,
+            radius: 7,
+            damage: dmg * 0.75,
+            life: 0.7,
+            maxLife: 0.7,
+            pierce: 2 + rangerPierce,
+            bouncesLeft: prismBounce,
+            color: '#72EFDD',
+            hitIds: new Set(),
+            applyChill: true,
+          });
+        }
+      }
+      break;
+    }
+
+    case 'heal_spore': {
+      // Heal wounded allies
+      const wounded = state.squad
+        .filter((h) => h.alive && h.hp < h.maxHp)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+      const healAmount = Math.round((8 + hero.tier * 6) * (arcaneTier >= 2 ? 1.25 : 1));
+      const healTargets =
+        hero.tier === 3 ? wounded : wounded.slice(0, hero.tier === 2 ? 2 : 1);
+      for (const ally of healTargets) {
+        ally.hp = Math.min(ally.maxHp, ally.hp + healAmount);
+        spawnFloatingText(state, ally.x, ally.y - 18, `+${healAmount}`, '#4ADE80', 0.95);
+        spawnRingParticle(state, ally.x, ally.y, '#86EFAC', 26, 0.25);
+        callbacks?.onHeal?.();
+      }
+      // Fire homing spore bolts if enemy exists
+      if (target) {
+        const bolts = hero.tier;
+        for (let i = 0; i < bolts; i++) {
+          const ang = aimAngle + (i - (bolts - 1) / 2) * 0.3;
+          state.projectiles.push({
+            uid: state.nextUid++,
+            fromPlayer: true,
+            ownerHeroUid: hero.uid,
+            kind: 'spore',
+            x: hero.x,
+            y: hero.y,
+            vx: Math.cos(ang) * 280,
+            vy: Math.sin(ang) * 280,
+            radius: 7,
+            damage: dmg,
+            life: 1.5,
+            maxLife: 1.5,
+            pierce: 1 + rangerPierce,
+            bouncesLeft: prismBounce,
+            color: '#95D5B2',
+            glowColor: '#FFF3B0',
+            hitIds: new Set(),
+            homing: true,
+          });
+        }
+      } else if (healTargets.length === 0) {
+        return false;
+      }
+      break;
+    }
+
+    case 'flame_fan': {
+      const count = hero.tier === 1 ? 3 : hero.tier === 2 ? 5 : 7;
+      const spread = 0.16;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * spread;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'flame',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 370,
+          vy: Math.sin(ang) * 370,
+          radius: 8,
+          damage: dmg,
+          life: 0.78,
+          maxLife: 0.78,
+          pierce: 2 + rangerPierce,
+          bouncesLeft: prismBounce,
+          color: '#FF9F1C',
+          glowColor: '#FFF3B0',
+          hitIds: new Set(),
+          applyBurn: true,
+        });
+      }
+      break;
+    }
+
+    case 'icicle_snipe': {
+      const count = hero.tier === 3 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.08;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'icicle',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 620,
+          vy: Math.sin(ang) * 620,
+          radius: 8,
+          damage: dmg,
+          life: 1.1,
+          maxLife: 1.1,
+          pierce: (hero.tier === 1 ? 2 : 5) + rangerPierce,
+          bouncesLeft: prismBounce,
+          color: '#A0C4FF',
+          glowColor: '#E0FBFC',
+          hitIds: new Set(),
+          applyChill: true,
+        });
+      }
+      break;
+    }
+
+    case 'ember_mine': {
+      const mines = hero.tier;
+      for (let i = 0; i < mines; i++) {
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'ember_mine',
+          x: hero.x + randRange(-14, 14),
+          y: hero.y + randRange(-14, 14),
+          radius: (hero.tier === 1 ? 58 : hero.tier === 2 ? 72 : 88) * aoeScale,
+          damage: dmg,
+          timer: 0,
+          duration: 7.5,
+          triggered: false,
+          color: '#FF595E',
+        });
+      }
+      break;
+    }
+
+    case 'storm_zone': {
+      if (!target) return false;
+      const clouds = hero.tier === 3 ? 2 : 1;
+      for (let i = 0; i < clouds; i++) {
+        const ox = i === 0 ? target.x : target.x + randRange(-55, 55);
+        const oy = i === 0 ? target.y : target.y + randRange(-55, 55);
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'storm_zone',
+          x: clamp(ox, ARENA.x + 50, ARENA.x + ARENA.w - 50),
+          y: clamp(oy, ARENA.y + 50, ARENA.y + ARENA.h - 50),
+          radius: (hero.tier === 1 ? 74 : 94) * aoeScale,
+          damage: dmg * 0.65,
+          timer: 0,
+          duration: 2.8,
+          triggered: false,
+          tickTimer: 0.05,
+          color: '#80FFDB',
+        });
+      }
+      break;
+    }
+
+    case 'boomerang': {
+      const count = hero.tier;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.35;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'boomerang',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 410,
+          vy: Math.sin(ang) * 410,
+          radius: hero.tier === 3 ? 16 : 13,
+          damage: dmg,
+          life: 1.35,
+          maxLife: 1.35,
+          pierce: 99,
+          bouncesLeft: prismBounce,
+          returning: false,
+          color: '#FFD166',
+          glowColor: '#FFFFFF',
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+
+    case 'solar_flare': {
+      if (!target) return false;
+      const count = hero.tier;
+      for (let i = 0; i < count; i++) {
+        const ox = i === 0 ? target.x : target.x + randRange(-65, 65);
+        const oy = i === 0 ? target.y : target.y + randRange(-65, 65);
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'solar_flare',
+          x: clamp(ox, ARENA.x + 50, ARENA.x + ARENA.w - 50),
+          y: clamp(oy, ARENA.y + 50, ARENA.y + ARENA.h - 50),
+          radius: (hero.tier === 3 ? 96 : 76) * aoeScale,
+          damage: dmg,
+          timer: 0,
+          duration: 0.55,
+          triggered: false,
+          color: '#FFBE0B',
+        });
+      }
+      break;
+    }
+
+    case 'chain_lightning': {
+      if (!target) return false;
+      const bolts = hero.tier === 3 ? 2 : 1;
+      const maxBounces = hero.tier === 1 ? 5 : hero.tier === 2 ? 7 : 9;
+      state.hasteTimer = Math.max(state.hasteTimer, hero.tier >= 2 ? 1.6 : 1.1);
+
+      for (let b = 0; b < bolts; b++) {
+        const hitSet = new Set<number>();
+        const points: { x: number; y: number }[] = [{ x: hero.x, y: hero.y }];
+        let curX = hero.x;
+        let curY = hero.y;
+        let curTarget: EnemyInstance | null = target;
+
+        for (let step = 0; step < maxBounces && curTarget; step++) {
+          hitSet.add(curTarget.uid);
+          points.push({ x: curTarget.x, y: curTarget.y });
+          damageEnemy(state, curTarget, dmg * Math.pow(0.88, step), synergies, {
+            ownerHeroUid: hero.uid,
+            callbacks,
+          });
+          curX = curTarget.x;
+          curY = curTarget.y;
+
+          // Find next closest unhit enemy
+          let nextBest: EnemyInstance | null = null;
+          let nextD2 = 175 * 175;
+          for (const e of state.enemies) {
+            if (e.hp > 0 && e.spawnDelay <= 0 && !hitSet.has(e.uid)) {
+              const d2 = distSq(curX, curY, e.x, e.y);
+              if (d2 < nextD2) {
+                nextD2 = d2;
+                nextBest = e;
+              }
+            }
+          }
+          curTarget = nextBest;
+        }
+
+        state.lightningArcs.push({
+          points,
+          color: '#38BDF8',
+          life: 0.22,
+          maxLife: 0.22,
+          width: 3.5,
+        });
+      }
+      break;
+    }
+  }
+
+  // Track tail-whip / echo counter
+  void heroIndex;
+  return true;
+}
+
+export function updateHeroesCombat(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+  const rangerTier = getSynergyTier(synergies, 'ranger');
+  const arcaneTier = getSynergyTier(synergies, 'arcane');
+  const vanguardTier = getSynergyTier(synergies, 'vanguard');
+
+  let baseSpeedBonus = 1;
+  if (rangerTier === 2) baseSpeedBonus += 0.2;
+  else if (rangerTier === 4) baseSpeedBonus += 0.45;
+  if (state.relics.includes('echo_drum')) baseSpeedBonus += 0.18;
+  if (state.frenzyTimer > 0) baseSpeedBonus += 0.45;
+  if (state.hasteTimer > 0) baseSpeedBonus += 0.18;
+
+  const aliveIndices: number[] = [];
+  for (let i = 0; i < state.squad.length; i++) {
+    if (state.squad[i].alive) aliveIndices.push(i);
+  }
+  const lastAliveIdx = aliveIndices[aliveIndices.length - 1] ?? -1;
+
+  for (let i = 0; i < state.squad.length; i++) {
+    const hero = state.squad[i];
+    if (!hero.alive) continue;
+
+    hero.animPhase += dt * 7;
+    if (hero.flashTimer > 0) hero.flashTimer = Math.max(0, hero.flashTimer - dt);
+
+    // Vanguard-4 regenerating Golden Shield
+    if (vanguardTier >= 4 && !hero.hasShield) {
+      hero.shieldTimer -= dt;
+      if (hero.shieldTimer <= 0) {
+        hero.hasShield = true;
+        hero.shieldTimer = 8;
+      }
+    }
+
+    let speedMult = baseSpeedBonus;
+    if (i === lastAliveIdx && state.relics.includes('tail_whip')) {
+      speedMult += 0.45;
+    }
+
+    hero.attackCooldown -= dt * speedMult;
+    if (hero.attackCooldown <= 0) {
+      const def = getHeroDef(hero.defId);
+      const fired = fireHeroAttack(state, hero, i, synergies, callbacks);
+      if (fired) {
+        hero.attackCounter += 1;
+        // Arcane-4 every 3rd attack echoes!
+        if (arcaneTier >= 4 && hero.attackCounter % 3 === 0) {
+          fireHeroAttack(state, hero, i, synergies, callbacks);
+        }
+        hero.attackCooldown = def.attackInterval;
+      } else {
+        hero.attackCooldown = 0.14;
+      }
+    }
+  }
+
+  // Static Ribbon relic: zap enemies touching segments between alive heroes
+  if (state.relics.includes('static_ribbon') && aliveIndices.length >= 2) {
+    for (const enemy of state.enemies) {
+      if (enemy.hp <= 0 || enemy.spawnDelay > 0 || enemy.ribbonCooldown > 0) continue;
+      for (let k = 0; k < aliveIndices.length - 1; k++) {
+        const a = state.squad[aliveIndices[k]];
+        const b = state.squad[aliveIndices[k + 1]];
+        const d = pointToSegmentDist(enemy.x, enemy.y, a.x, a.y, b.x, b.y);
+        if (d <= enemy.radius + 7) {
+          enemy.ribbonCooldown = 0.45;
+          damageEnemy(state, enemy, 14 + state.wave * 2, synergies, {
+            ownerHeroUid: a.uid,
+            callbacks,
+          });
+          state.lightningArcs.push({
+            points: [
+              { x: a.x, y: a.y },
+              { x: enemy.x, y: enemy.y },
+              { x: b.x, y: b.y },
+            ],
+            color: '#22D3EE',
+            life: 0.16,
+            maxLife: 0.16,
+            width: 2.5,
+          });
+          break;
+        }
+      }
+    }
+  }
+}
+
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return dist(px, py, x1, y1);
+  const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+  return dist(px, py, x1 + t * dx, y1 + t * dy);
+}
+
+export function updateEnemies(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+  const aliveHeroes = state.squad.filter((h) => h.alive);
+  if (aliveHeroes.length === 0) return;
+
+  for (let i = state.enemies.length - 1; i >= 0; i--) {
+    const e = state.enemies[i];
+    if (e.hp <= 0) {
+      state.enemies.splice(i, 1);
+      continue;
+    }
+
+    if (e.spawnDelay > 0) {
+      e.spawnDelay = Math.max(0, e.spawnDelay - dt);
+      continue;
+    }
+
+    if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
+    if (e.ribbonCooldown > 0) e.ribbonCooldown = Math.max(0, e.ribbonCooldown - dt);
+    if (e.chillTimer > 0) e.chillTimer = Math.max(0, e.chillTimer - dt);
+
+    // Burn DoT
+    if (e.burnTimer > 0) {
+      e.burnTimer -= dt;
+      e.hp -= e.burnDps * dt;
+      if (Math.random() < dt * 8) {
+        spawnParticles(state, e.x, e.y, '#FF9F1C', 1, 40, 3, 0.25);
+      }
+      if (e.hp <= 0) {
+        handleEnemyDeath(state, e, synergies, callbacks);
+        state.enemies.splice(i, 1);
+        continue;
+      }
+    }
+
+    // Closest alive hero
+    let targetHero = aliveHeroes[0];
+    let bestD2 = distSq(e.x, e.y, targetHero.x, targetHero.y);
+    for (let h = 1; h < aliveHeroes.length; h++) {
+      const d2 = distSq(e.x, e.y, aliveHeroes[h].x, aliveHeroes[h].y);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        targetHero = aliveHeroes[h];
+      }
+    }
+
+    const chillMult = e.chillTimer > 0 ? 0.75 : 1;
+    const spd = e.speed * chillMult;
+    const toTargetAng = Math.atan2(targetHero.y - e.y, targetHero.x - e.x);
+
+    updateEnemyBehavior(state, e, targetHero, toTargetAng, spd, dt);
+
+    // Keep inside arena
+    e.x = clamp(e.x, ARENA.x + e.radius + 4, ARENA.x + ARENA.w - e.radius - 4);
+    e.y = clamp(e.y, ARENA.y + e.radius + 4, ARENA.y + ARENA.h - e.radius - 4);
+
+    // Contact collision with heroes (forgiving 0.85x radius)
+    for (let hIdx = 0; hIdx < state.squad.length; hIdx++) {
+      const hero = state.squad[hIdx];
+      if (!hero.alive) continue;
+      const hitDist = e.radius * 0.85 + 14;
+      if (distSq(e.x, e.y, hero.x, hero.y) <= hitDist * hitDist) {
+        // Headstrong Crown dash slam!
+        if (
+          hIdx === 0 &&
+          state.dashTimer > 0 &&
+          state.relics.includes('headstrong_crown')
+        ) {
+          damageEnemy(state, e, 36 + state.wave * 4, synergies, {
+            ownerHeroUid: hero.uid,
+            isCrit: true,
+            knockbackX: Math.cos(toTargetAng + Math.PI) * 35,
+            knockbackY: Math.sin(toTargetAng + Math.PI) * 35,
+            callbacks,
+          });
+        } else {
+          damageHero(state, hero, e.contactDamage, callbacks);
+          // Push enemy slightly away so it doesn't multi-tick instantly
+          const pushAng = Math.atan2(e.y - hero.y, e.x - hero.x);
+          e.x += Math.cos(pushAng) * 14;
+          e.y += Math.sin(pushAng) * 14;
+        }
+      }
+    }
+  }
+}
+
+function fireEnemyBullet(
+  state: RunState,
+  x: number,
+  y: number,
+  angle: number,
+  speed: number,
+  damage: number,
+  kind: 'enemy_orb' | 'enemy_star' | 'enemy_bubble' = 'enemy_orb',
+  radius = 7,
+  life = 3.2,
+): void {
+  state.projectiles.push({
+    uid: state.nextUid++,
+    fromPlayer: false,
+    kind,
+    x,
+    y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    radius,
+    damage,
+    life,
+    maxLife: life,
+    pierce: 1,
+    bouncesLeft: 0,
+    color: ENEMY_BULLET_COLOR,
+    hitIds: new Set(),
+  });
+}
+
+function updateEnemyBehavior(
+  state: RunState,
+  e: EnemyInstance,
+  targetHero: HeroInstance,
+  toTargetAng: number,
+  spd: number,
+  dt: number,
+): void {
+  const bulletDmg = Math.round(11 + state.wave * 0.8);
+
+  switch (e.kind) {
+    case 'slime_hopper':
+    case 'splitter_slime':
+    case 'shield_crab': {
+      e.angle = toTargetAng;
+      e.x += Math.cos(toTargetAng) * spd * dt;
+      e.y += Math.sin(toTargetAng) * spd * dt;
+      break;
+    }
+
+    case 'spore_puffer': {
+      const d = dist(e.x, e.y, targetHero.x, targetHero.y);
+      if (d > 160) {
+        e.x += Math.cos(toTargetAng) * spd * dt;
+        e.y += Math.sin(toTargetAng) * spd * dt;
+      }
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = 2.8;
+        for (let k = 0; k < 4; k++) {
+          fireEnemyBullet(state, e.x, e.y, (k / 4) * Math.PI * 2 + e.angle, 145, bulletDmg);
+        }
+        e.angle += 0.4;
+      }
+      break;
+    }
+
+    case 'hex_turret': {
+      e.angle += dt * 1.4;
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = 2.4;
+        for (let k = 0; k < 5; k++) {
+          fireEnemyBullet(
+            state,
+            e.x,
+            e.y,
+            toTargetAng + (k - 2) * 0.25,
+            165,
+            bulletDmg,
+            'enemy_star',
+          );
+        }
+      }
+      break;
+    }
+
+    case 'bramble_charger': {
+      e.aiTimer -= dt;
+      if (e.aiState === 'chase') {
+        e.x += Math.cos(toTargetAng) * spd * dt;
+        e.y += Math.sin(toTargetAng) * spd * dt;
+        e.angle = toTargetAng;
+        if (e.aiTimer <= 0 && dist(e.x, e.y, targetHero.x, targetHero.y) < 280) {
+          e.aiState = 'windup';
+          e.aiTimer = 0.65;
+          e.aimAngle = toTargetAng;
+        }
+      } else if (e.aiState === 'windup') {
+        if (e.aiTimer <= 0) {
+          e.aiState = 'dash';
+          e.aiTimer = 0.48;
+        }
+      } else if (e.aiState === 'dash') {
+        e.x += Math.cos(e.aimAngle) * spd * 3.4 * dt;
+        e.y += Math.sin(e.aimAngle) * spd * 3.4 * dt;
+        if (e.aiTimer <= 0) {
+          e.aiState = 'chase';
+          e.aiTimer = 2.1;
+        }
+      }
+      break;
+    }
+
+    case 'boomling': {
+      if (e.aiState === 'chase') {
+        e.x += Math.cos(toTargetAng) * spd * dt;
+        e.y += Math.sin(toTargetAng) * spd * dt;
+        e.angle = toTargetAng;
+        if (dist(e.x, e.y, targetHero.x, targetHero.y) < 64) {
+          e.aiState = 'windup';
+          e.aiTimer = 0.72;
+          state.zones.push({
+            uid: state.nextUid++,
+            fromPlayer: false,
+            kind: 'boom_telegraph',
+            x: e.x,
+            y: e.y,
+            radius: 68,
+            damage: Math.round(bulletDmg * 1.45),
+            timer: 0,
+            duration: 0.72,
+            triggered: false,
+            color: '#FF4757',
+          });
+        }
+      } else if (e.aiState === 'windup') {
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0) {
+          e.hp = 0;
+          spawnParticles(state, e.x, e.y, '#FACC15', 14, 160, 5, 0.35);
+        }
+      }
+      break;
+    }
+
+    case 'void_weaver': {
+      const d = dist(e.x, e.y, targetHero.x, targetHero.y);
+      const strafe = toTargetAng + (d < 170 ? Math.PI * 0.7 : 0.45);
+      e.x += Math.cos(strafe) * spd * dt;
+      e.y += Math.sin(strafe) * spd * dt;
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = 2.2;
+        for (let k = -1; k <= 1; k++) {
+          fireEnemyBullet(
+            state,
+            e.x,
+            e.y,
+            toTargetAng + k * 0.22,
+            195,
+            bulletDmg,
+            'enemy_star',
+            8,
+          );
+        }
+      }
+      break;
+    }
+
+    case 'boss_slimeshroom': {
+      e.aiTimer -= dt;
+      if (e.aiState === 'chase') {
+        e.x += Math.cos(toTargetAng) * spd * dt;
+        e.y += Math.sin(toTargetAng) * spd * dt;
+        if (e.aiTimer <= 0) {
+          if (Math.random() < 0.55) {
+            e.aiState = 'windup';
+            e.aiTimer = 0.85;
+            e.targetX = targetHero.x;
+            e.targetY = targetHero.y;
+            state.zones.push({
+              uid: state.nextUid++,
+              fromPlayer: false,
+              kind: 'enemy_slam',
+              x: e.targetX,
+              y: e.targetY,
+              radius: 95,
+              damage: 24,
+              timer: 0,
+              duration: 0.85,
+              triggered: false,
+              color: '#FF4757',
+            });
+          } else {
+            e.aiTimer = 2.2;
+            for (let k = 0; k < 10; k++) {
+              fireEnemyBullet(state, e.x, e.y, (k / 10) * Math.PI * 2, 165, 14);
+            }
+          }
+        }
+      } else if (e.aiState === 'windup') {
+        if (e.aiTimer <= 0) {
+          e.x = e.targetX;
+          e.y = e.targetY;
+          e.aiState = 'chase';
+          e.aiTimer = 2.0;
+          state.cameraShake = Math.max(state.cameraShake, 6);
+          spawnRingParticle(state, e.x, e.y, '#84CC16', 95, 0.35);
+          if (state.enemies.length < 14) {
+            spawnEnemy(state, 'slime_hopper', e.x + 30, e.y, 0.85, 1, 0.3);
+          }
+        }
+      }
+      break;
+    }
+
+    case 'boss_snapclaw': {
+      e.aiTimer -= dt;
+      if (e.aiState === 'chase') {
+        e.x += Math.cos(toTargetAng) * spd * dt;
+        e.y += Math.sin(toTargetAng) * spd * dt;
+        e.angle = toTargetAng;
+        if (e.aiTimer <= 0) {
+          if (Math.random() < 0.5) {
+            e.aiState = 'windup';
+            e.aiTimer = 0.65;
+            e.aimAngle = toTargetAng;
+          } else {
+            e.aiTimer = 2.1;
+            for (let k = 0; k < 12; k++) {
+              fireEnemyBullet(
+                state,
+                e.x,
+                e.y,
+                (k / 12) * Math.PI * 2 + e.angle,
+                180,
+                16,
+                'enemy_bubble',
+                8,
+              );
+            }
+          }
+        }
+      } else if (e.aiState === 'windup') {
+        if (e.aiTimer <= 0) {
+          e.aiState = 'dash';
+          e.aiTimer = 0.52;
+        }
+      } else if (e.aiState === 'dash') {
+        e.x += Math.cos(e.aimAngle) * spd * 3.8 * dt;
+        e.y += Math.sin(e.aimAngle) * spd * 3.8 * dt;
+        if (e.aiTimer <= 0) {
+          e.aiState = 'chase';
+          e.aiTimer = 1.9;
+        }
+      }
+      break;
+    }
+
+    case 'boss_pyroclast': {
+      // Slithers smoothly toward hero while curving
+      const diff = normalizeAngle(toTargetAng - e.angle);
+      e.angle = normalizeAngle(e.angle + clamp(diff, -2.1 * dt, 2.1 * dt));
+      e.x += Math.cos(e.angle) * spd * dt;
+      e.y += Math.sin(e.angle) * spd * dt;
+
+      if (e.segments && e.trail) {
+        e.trail.unshift({ x: e.x, y: e.y });
+        if (e.trail.length > 260) e.trail.pop();
+        for (let s = 0; s < e.segments.length; s++) {
+          const idx = Math.min(e.trail.length - 1, (s + 1) * 7);
+          e.segments[s].x = e.trail[idx].x;
+          e.segments[s].y = e.trail[idx].y;
+        }
+      }
+
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = 1.65;
+        for (let k = -2; k <= 2; k++) {
+          fireEnemyBullet(state, e.x, e.y, e.angle + k * 0.24, 195, 17, 'enemy_orb', 8);
+        }
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: false,
+          kind: 'lava_pool',
+          x: e.x,
+          y: e.y,
+          radius: 44,
+          damage: 10,
+          timer: 0,
+          duration: 3.8,
+          triggered: false,
+          tickTimer: 0.35,
+          color: '#F97316',
+        });
+      }
+      break;
+    }
+
+    case 'boss_nyxara': {
+      if (!e.phase2 && e.hp < e.maxHp * 0.5) {
+        e.phase2 = true;
+        spawnRingParticle(state, e.x, e.y, '#C084FC', 120, 0.45);
+        spawnFloatingText(state, e.x, e.y - 45, 'PHASE 2!', '#FDE047', 1.45);
+      }
+
+      // Hover gracefully near center-ish while drifting toward player
+      const cx = ARENA.x + ARENA.w / 2;
+      const cy = ARENA.y + ARENA.h / 2;
+      const hoverAng = Math.atan2(cy - e.y, cx - e.x);
+      e.x += Math.cos(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.7 * dt;
+      e.y += Math.sin(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.7 * dt;
+      e.angle += dt * (e.phase2 ? 2.4 : 1.4);
+
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = e.phase2 ? 1.55 : 2.0;
+        const count = e.phase2 ? 14 : 10;
+        for (let k = 0; k < count; k++) {
+          fireEnemyBullet(
+            state,
+            e.x,
+            e.y,
+            (k / count) * Math.PI * 2 + e.angle,
+            e.phase2 ? 215 : 180,
+            18,
+            'enemy_star',
+            8,
+          );
+        }
+        if (e.phase2) {
+          state.zones.push({
+            uid: state.nextUid++,
+            fromPlayer: false,
+            kind: 'enemy_laser',
+            x: e.x,
+            y: e.y,
+            radius: 22,
+            damage: 24,
+            timer: 0,
+            duration: 1.05,
+            triggered: false,
+            angle: toTargetAng,
+            length: 520,
+            color: '#F43F5E',
+          });
+        }
+      }
+      break;
+    }
+  }
+}
+
+export function updateProjectiles(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const p = state.projectiles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      state.projectiles.splice(i, 1);
+      continue;
+    }
+
+    // Homing spores
+    if (p.homing && p.fromPlayer) {
+      const nearest = findNearestEnemy(state, p.x, p.y, 260);
+      if (nearest) {
+        const desired = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        const speed = Math.hypot(p.vx, p.vy);
+        const cur = Math.atan2(p.vy, p.vx);
+        const next = cur + clamp(normalizeAngle(desired - cur), -5 * dt, 5 * dt);
+        p.vx = Math.cos(next) * speed;
+        p.vy = Math.sin(next) * speed;
+      }
+    }
+
+    // Boomerang curve back
+    if (p.kind === 'boomerang' && p.fromPlayer) {
+      if (!p.returning && p.life < p.maxLife * 0.55) {
+        p.returning = true;
+        p.hitIds.clear(); // Can hit enemies again on return!
+      }
+      if (p.returning) {
+        const owner =
+          state.squad.find((h) => h.uid === p.ownerHeroUid && h.alive) ??
+          state.squad.find((h) => h.alive);
+        if (owner) {
+          const ang = Math.atan2(owner.y - p.y, owner.x - p.x);
+          p.vx = Math.cos(ang) * 440;
+          p.vy = Math.sin(ang) * 440;
+          if (dist(p.x, p.y, owner.x, owner.y) < 22) {
+            state.projectiles.splice(i, 1);
+            continue;
+          }
+        }
+      }
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Arena wall collision / bounce
+    let hitWall = false;
+    if (p.x < ARENA.x + p.radius || p.x > ARENA.x + ARENA.w - p.radius) {
+      if (p.bouncesLeft > 0) {
+        p.vx = -p.vx;
+        p.x = clamp(p.x, ARENA.x + p.radius, ARENA.x + ARENA.w - p.radius);
+        p.bouncesLeft--;
+      } else {
+        hitWall = true;
+      }
+    }
+    if (p.y < ARENA.y + p.radius || p.y > ARENA.y + ARENA.h - p.radius) {
+      if (p.bouncesLeft > 0) {
+        p.vy = -p.vy;
+        p.y = clamp(p.y, ARENA.y + p.radius, ARENA.y + ARENA.h - p.radius);
+        p.bouncesLeft--;
+      } else {
+        hitWall = true;
+      }
+    }
+    if (hitWall) {
+      state.projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (p.fromPlayer) {
+      let consumed = false;
+      for (const e of state.enemies) {
+        if (e.hp <= 0 || e.spawnDelay > 0 || p.hitIds.has(e.uid)) continue;
+        const hitR = p.radius * 1.15 + e.radius;
+        if (distSq(p.x, p.y, e.x, e.y) <= hitR * hitR) {
+          p.hitIds.add(e.uid);
+          const isCrit = p.kind === 'icicle' && e.chillTimer > 0;
+          const dmg = isCrit ? p.damage * 1.65 : p.damage;
+          damageEnemy(state, e, dmg, synergies, {
+            ownerHeroUid: p.ownerHeroUid,
+            isCrit,
+            applyChill: p.applyChill,
+            applyBurn: p.applyBurn,
+            callbacks,
+          });
+          if (p.leaveFirePool) {
+            state.zones.push({
+              uid: state.nextUid++,
+              fromPlayer: true,
+              ownerHeroUid: p.ownerHeroUid,
+              kind: 'fire_pool',
+              x: p.x,
+              y: p.y,
+              radius: 44,
+              damage: p.damage * 0.45,
+              timer: 0,
+              duration: 2.2,
+              triggered: false,
+              tickTimer: 0.1,
+              color: '#FF7B54',
+            });
+          }
+          p.pierce -= 1;
+          if (p.pierce <= 0) {
+            consumed = true;
+            break;
+          }
+        }
+      }
+      if (consumed) {
+        state.projectiles.splice(i, 1);
+      }
+    } else {
+      // Enemy projectile vs alive heroes (forgiving 0.85x radius)
+      let hitHero = false;
+      for (const hero of state.squad) {
+        if (!hero.alive) continue;
+        const hitR = p.radius * 0.85 + 12;
+        if (distSq(p.x, p.y, hero.x, hero.y) <= hitR * hitR) {
+          damageHero(state, hero, p.damage, callbacks);
+          hitHero = true;
+          break;
+        }
+      }
+      if (hitHero) {
+        state.projectiles.splice(i, 1);
+      }
+    }
+  }
+}
+
+export function updateZones(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+
+  for (let i = state.zones.length - 1; i >= 0; i--) {
+    const z = state.zones[i];
+    z.timer += dt;
+
+    if (z.kind === 'ember_mine') {
+      let triggered = false;
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0 && dist(z.x, z.y, e.x, e.y) <= 36 + e.radius) {
+          triggered = true;
+          break;
+        }
+      }
+      if (triggered) {
+        spawnRingParticle(state, z.x, z.y, '#FF595E', z.radius, 0.3);
+        spawnParticles(state, z.x, z.y, '#FF9F1C', 14, 170, 5, 0.4);
+        for (const e of state.enemies) {
+          if (e.hp > 0 && e.spawnDelay <= 0 && dist(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
+            const ang = Math.atan2(e.y - z.y, e.x - z.x);
+            damageEnemy(state, e, z.damage, synergies, {
+              ownerHeroUid: z.ownerHeroUid,
+              applyBurn: true,
+              knockbackX: Math.cos(ang) * 24,
+              knockbackY: Math.sin(ang) * 24,
+              callbacks,
+            });
+          }
+        }
+        state.zones.splice(i, 1);
+        continue;
+      }
+    } else if (z.kind === 'fire_pool' || z.kind === 'storm_zone') {
+      z.tickTimer = (z.tickTimer ?? 0) - dt;
+      if (z.tickTimer <= 0) {
+        z.tickTimer = 0.45;
+        for (const e of state.enemies) {
+          if (e.hp > 0 && e.spawnDelay <= 0 && dist(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
+            damageEnemy(state, e, z.damage, synergies, {
+              ownerHeroUid: z.ownerHeroUid,
+              applyChill: z.kind === 'storm_zone',
+              applyBurn: z.kind === 'fire_pool',
+              callbacks,
+            });
+          }
+        }
+      }
+    } else if (z.kind === 'solar_flare') {
+      if (!z.triggered && z.timer >= z.duration) {
+        z.triggered = true;
+        spawnRingParticle(state, z.x, z.y, '#FFBE0B', z.radius, 0.35);
+        spawnParticles(state, z.x, z.y, '#FFF3B0', 18, 190, 5, 0.45);
+        for (const e of state.enemies) {
+          if (e.hp > 0 && e.spawnDelay <= 0 && dist(z.x, z.y, e.x, e.y) <= z.radius + e.radius) {
+            damageEnemy(state, e, z.damage, synergies, {
+              ownerHeroUid: z.ownerHeroUid,
+              isCrit: true,
+              applyBurn: true,
+              callbacks,
+            });
+          }
+        }
+      }
+    } else if (z.kind === 'lava_pool') {
+      z.tickTimer = (z.tickTimer ?? 0) - dt;
+      if (z.tickTimer <= 0) {
+        z.tickTimer = 0.55;
+        for (const hero of state.squad) {
+          if (hero.alive && dist(z.x, z.y, hero.x, hero.y) <= z.radius * 0.85) {
+            damageHero(state, hero, z.damage, callbacks);
+          }
+        }
+      }
+    } else if (z.kind === 'enemy_slam' || z.kind === 'boom_telegraph') {
+      if (!z.triggered && z.timer >= z.duration) {
+        z.triggered = true;
+        spawnRingParticle(state, z.x, z.y, z.color, z.radius, 0.28);
+        for (const hero of state.squad) {
+          if (hero.alive && dist(z.x, z.y, hero.x, hero.y) <= z.radius * 0.88) {
+            damageHero(state, hero, z.damage, callbacks);
+          }
+        }
+      }
+    } else if (z.kind === 'enemy_laser') {
+      if (!z.triggered && z.timer >= z.duration * 0.72) {
+        z.triggered = true;
+        const ang = z.angle ?? 0;
+        const len = z.length ?? 500;
+        const x2 = z.x + Math.cos(ang) * len;
+        const y2 = z.y + Math.sin(ang) * len;
+        for (const hero of state.squad) {
+          if (hero.alive && pointToSegmentDist(hero.x, hero.y, z.x, z.y, x2, y2) <= z.radius * 0.85) {
+            damageHero(state, hero, z.damage, callbacks);
+          }
+        }
+      }
+    }
+
+    if (z.timer >= z.duration) {
+      state.zones.splice(i, 1);
+    }
+  }
+}
+
+export function updatePickups(
+  state: RunState,
+  dt: number,
+  vacuumAll = false,
+  callbacks?: CombatCallbacks,
+): void {
+  const head = state.squad.find((h) => h.alive) ?? state.squad[0];
+  if (!head) return;
+
+  if (state.coinComboTimer > 0) {
+    state.coinComboTimer = Math.max(0, state.coinComboTimer - dt);
+    if (state.coinComboTimer === 0) state.coinCombo = 0;
+  }
+
+  const magnetRange = vacuumAll
+    ? 2000
+    : state.relics.includes('magnet_bell')
+      ? 210
+      : 110;
+
+  for (let i = state.pickups.length - 1; i >= 0; i--) {
+    const p = state.pickups[i];
+    p.life -= dt;
+    p.bobPhase += dt * 5;
+    if (p.life <= 0 && !vacuumAll) {
+      state.pickups.splice(i, 1);
+      continue;
+    }
+
+    p.vx *= 0.92;
+    p.vy *= 0.92;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    const d = dist(p.x, p.y, head.x, head.y);
+    if (d < magnetRange) {
+      const pull = vacuumAll ? 680 : 340;
+      const ang = Math.atan2(head.y - p.y, head.x - p.x);
+      p.x += Math.cos(ang) * pull * dt;
+      p.y += Math.sin(ang) * pull * dt;
+    }
+
+    if (dist(p.x, p.y, head.x, head.y) <= 26) {
+      if (p.kind === 'gold') {
+        state.gold += p.value;
+        state.stats.goldEarned += p.value;
+        state.coinCombo = Math.min(7, state.coinCombo + 1);
+        state.coinComboTimer = 1.1;
+        callbacks?.onCoin?.(state.coinCombo);
+        spawnFloatingText(state, head.x, head.y - 16, `+${p.value}g`, '#FFE066', 0.95);
+      } else if (p.kind === 'heart') {
+        const wounded = state.squad
+          .filter((h) => h.alive && h.hp < h.maxHp)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+        const target = wounded[0] ?? head;
+        const heal = Math.max(12, Math.round(target.maxHp * 0.22));
+        target.hp = Math.min(target.maxHp, target.hp + heal);
+        callbacks?.onHeal?.();
+        spawnFloatingText(state, target.x, target.y - 18, `+${heal} HP`, '#4ADE80', 1.0);
+      } else if (p.kind === 'star') {
+        state.frenzyTimer = Math.max(state.frenzyTimer, 5.0);
+        callbacks?.onHeal?.();
+        spawnFloatingText(state, head.x, head.y - 22, 'FRENZY!', '#FDE047', 1.2);
+      }
+      state.pickups.splice(i, 1);
+    }
+  }
+}
+
+export function updateVfx(state: RunState, dt: number): void {
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) {
+      state.particles.splice(i, 1);
+      continue;
+    }
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.vx *= 0.94;
+    pt.vy *= 0.94;
+    pt.alpha = clamp(pt.life / pt.maxLife, 0, 1);
+  }
+
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.life -= dt;
+    if (ft.life <= 0) {
+      state.floatingTexts.splice(i, 1);
+      continue;
+    }
+    ft.y += ft.vy * dt;
+  }
+
+  for (let i = state.lightningArcs.length - 1; i >= 0; i--) {
+    state.lightningArcs[i].life -= dt;
+    if (state.lightningArcs[i].life <= 0) {
+      state.lightningArcs.splice(i, 1);
+    }
+  }
+}

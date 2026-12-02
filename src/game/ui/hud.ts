@@ -1,0 +1,535 @@
+import { BIOMES } from '../constants';
+import { getHeroDef } from '../data/heroes';
+import { getRelicDef, STARTER_SQUADS } from '../data/relics';
+import { computeSynergies, SYNERGIES } from '../data/synergies';
+import { getWaveDef } from '../data/waves';
+import { drawHero } from '../render/characters';
+import { GameEngine } from '../simulation/engine';
+import {
+  buyHero,
+  buyRelic,
+  canBuyHero,
+  getHeroSellValue,
+  getMaxSquadSize,
+  moveHeroOrder,
+  pickRelicDraft,
+  rerollShop,
+  sellHero,
+  wouldMergeOnBuy,
+} from '../simulation/shop';
+
+export interface HudCallbacks {
+  onPlayClick?: () => void;
+  onBuy?: () => void;
+  onMerge?: (tier: 2 | 3) => void;
+  onToggleAudio?: () => void;
+}
+
+export class GameHud {
+  private root: HTMLElement;
+  private engine: GameEngine;
+  private cb: HudCallbacks;
+  private lastKey = '';
+
+  constructor(root: HTMLElement, engine: GameEngine, cb: HudCallbacks = {}) {
+    this.root = root;
+    this.engine = engine;
+    this.cb = cb;
+  }
+
+  public render(force = false): void {
+    const s = this.engine.state;
+    const key = [
+      s.phase,
+      s.paused,
+      s.wave,
+      s.gold,
+      s.controlMode,
+      this.engine.selectedStarterId,
+      this.engine.persistent.sfxEnabled,
+      this.engine.persistent.musicEnabled,
+      s.squad.map((h) => `${h.uid}:${h.tier}:${h.alive ? 1 : 0}:${Math.round(h.hp)}`).join(','),
+      s.shopSlots.map((sl) => `${sl.heroId}:${sl.locked ? 1 : 0}:${sl.sold ? 1 : 0}`).join(','),
+      s.relicShopSlots.map((sl) => `${sl.relicId}:${sl.sold ? 1 : 0}`).join(','),
+      s.relicDraftOptions.join(','),
+      s.relics.join(','),
+    ].join('|');
+
+    if (!force && key === this.lastKey) {
+      this.updateLiveMeters();
+      return;
+    }
+    this.lastKey = key;
+
+    if (s.phase === 'title') {
+      this.renderTitle();
+    } else if (s.phase === 'wave' || s.phase === 'wave_clear') {
+      if (s.paused) {
+        this.renderPause();
+      } else {
+        this.renderWaveHud();
+      }
+    } else if (s.phase === 'relic_draft') {
+      this.renderRelicDraft();
+    } else if (s.phase === 'shop') {
+      this.renderShop();
+    } else if (s.phase === 'victory') {
+      this.renderEndModal(true);
+    } else if (s.phase === 'gameover') {
+      this.renderEndModal(false);
+    }
+  }
+
+  private updateLiveMeters(): void {
+    const s = this.engine.state;
+    if (s.phase !== 'wave' || s.paused) return;
+
+    const dashEl = this.root.querySelector<HTMLElement>('.dash-fill');
+    if (dashEl) {
+      const pct = s.dashCooldown <= 0 ? 100 : Math.max(0, 100 - (s.dashCooldown / 2.6) * 100);
+      dashEl.style.width = `${pct}%`;
+    }
+
+    const bossFill = this.root.querySelector<HTMLElement>('.boss-bar-fill');
+    const boss = s.enemies.find((e) => e.isBoss && e.hp > 0);
+    if (bossFill && boss) {
+      bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    }
+  }
+
+  private renderHeroPortrait(canvas: HTMLCanvasElement, defId: string, tier: 1 | 2 | 3 = 1): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawHero(ctx, defId, {
+      x: canvas.width / 2,
+      y: canvas.height / 2 + 3,
+      angle: 0,
+      radius: canvas.width * 0.28,
+      tier,
+      showShadow: false,
+    });
+  }
+
+  private hydratePortraits(): void {
+    this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((c) => {
+      const defId = c.dataset.hero ?? 'bramble';
+      const tier = Number(c.dataset.tier ?? '1') as 1 | 2 | 3;
+      this.renderHeroPortrait(c, defId, tier);
+    });
+  }
+
+  private renderTitle(): void {
+    const p = this.engine.persistent;
+    this.root.innerHTML = `
+      <div class="title-overlay">
+        <h1 class="title-logo">TAILSTORM</h1>
+        <p class="title-sub">Guide your snake-squad, merge heroes &amp; unleash wild synergies!</p>
+        <div class="pill">🏆 Best Wave: ${p.bestWave} &nbsp;•&nbsp; ⭐ Best Score: ${p.bestScore}</div>
+        <div class="starter-grid">
+          ${STARTER_SQUADS.map(
+            (sq) => `
+            <div class="starter-card ${this.engine.selectedStarterId === sq.id ? 'selected' : ''}" data-starter="${sq.id}">
+              <div class="starter-portraits">
+                <canvas width="48" height="48" data-hero="${sq.heroIds[0]}"></canvas>
+                <canvas width="48" height="48" data-hero="${sq.heroIds[1]}"></canvas>
+              </div>
+              <div class="starter-name">${sq.name}</div>
+              <div class="starter-tagline">${sq.tagline}</div>
+            </div>
+          `,
+          ).join('')}
+        </div>
+        <button class="btn btn-primary" id="btn-play" style="font-size:22px; padding:12px 40px;">▶ PLAY</button>
+        <div class="pill" style="font-size:12px;">
+          Steer: A/D or ◀/▶ (or press M for Mouse) &nbsp;•&nbsp; Dash: Space / Shift &nbsp;•&nbsp; Pause: Esc
+        </div>
+      </div>
+    `;
+    this.hydratePortraits();
+
+    this.root.querySelectorAll<HTMLElement>('[data-starter]').forEach((el) => {
+      el.onclick = () => {
+        this.engine.selectedStarterId = el.dataset.starter ?? STARTER_SQUADS[0].id;
+        this.render(true);
+      };
+    });
+    const playBtn = this.root.querySelector<HTMLButtonElement>('#btn-play');
+    if (playBtn) {
+      playBtn.onclick = () => {
+        this.cb.onPlayClick?.();
+        this.engine.startRun(this.engine.selectedStarterId);
+      };
+    }
+  }
+
+  private renderWaveHud(): void {
+    const s = this.engine.state;
+    const p = this.engine.persistent;
+    const synergies = computeSynergies(s.squad).filter((syn) => syn.tier > 0);
+    const boss = s.enemies.find((e) => e.isBoss && e.hp > 0);
+    const biomeName = BIOMES[s.biome].name;
+
+    this.root.innerHTML = `
+      <div class="hud-top">
+        <div class="hud-group">
+          <div class="pill">Wave ${s.wave}${s.endless ? ' ∞' : '/20'} • ${biomeName}</div>
+          <div class="pill" style="background:#FEF08A;">🪙 ${s.gold}g</div>
+          <div class="pill">⭐ ${s.score}</div>
+        </div>
+        ${
+          boss
+            ? `<div class="boss-bar-wrap">
+                <div class="boss-bar-title">👑 ${boss.name} (${Math.max(0, Math.ceil(boss.hp))} HP)</div>
+                <div class="boss-bar-track"><div class="boss-bar-fill" style="width:${Math.max(0, (boss.hp / boss.maxHp) * 100)}%"></div></div>
+               </div>`
+            : ''
+        }
+        <div class="hud-group">
+          ${synergies
+            .map((syn) => {
+              const def = SYNERGIES[syn.id];
+              return `<div class="pill" style="background:${def.bgColor};">${def.icon} ${def.name} (${syn.tier})</div>`;
+            })
+            .join('')}
+          <button class="btn btn-sm" id="btn-mode">${s.controlMode === 'keys' ? '⌨️ Keys' : '🖱️ Mouse'}</button>
+          <button class="btn btn-sm" id="btn-sfx">${p.sfxEnabled ? '🔊' : '🔇'}</button>
+          <button class="btn btn-sm" id="btn-music">${p.musicEnabled ? '🎵' : '🎶'}</button>
+          <button class="btn btn-sm" id="btn-pause">⏸</button>
+        </div>
+      </div>
+      <div class="hud-bottom">
+        <div class="squad-strip">
+          ${s.squad
+            .map((h) => {
+              const pct = h.alive ? Math.max(0, (h.hp / h.maxHp) * 100) : 0;
+              return `<div class="mini-hero-chip ${h.alive ? '' : 'ko'}">
+                <canvas width="34" height="34" data-hero="${h.defId}" data-tier="${h.tier}"></canvas>
+                <div class="mini-hp-bar"><div class="mini-hp-fill" style="width:${pct}%"></div></div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+        <div class="dash-meter">
+          <span>DASH [Space]</span>
+          <div class="dash-track"><div class="dash-fill" style="width:${s.dashCooldown <= 0 ? 100 : 0}%"></div></div>
+        </div>
+      </div>
+    `;
+    this.hydratePortraits();
+
+    this.root.querySelector<HTMLButtonElement>('#btn-mode')!.onclick = () => {
+      this.engine.setControlMode(s.controlMode === 'keys' ? 'mouse' : 'keys');
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-sfx')!.onclick = () => {
+      p.sfxEnabled = !p.sfxEnabled;
+      this.cb.onToggleAudio?.();
+      this.render(true);
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-music')!.onclick = () => {
+      p.musicEnabled = !p.musicEnabled;
+      this.cb.onToggleAudio?.();
+      this.render(true);
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-pause')!.onclick = () => {
+      s.paused = true;
+      this.render(true);
+    };
+  }
+
+  private renderShop(): void {
+    const s = this.engine.state;
+    const synergies = computeSynergies(s.squad);
+    const maxCap = getMaxSquadSize(s);
+    const nextWave = getWaveDef(s.wave + 1);
+
+    this.root.innerHTML = `
+      <div class="shop-overlay">
+        <div class="shop-header">
+          <h2 class="shop-title">⛺ Camp Shop — Wave ${s.wave} Cleared!</h2>
+          <div class="hud-group">
+            <div class="pill" style="background:#FEF08A; font-size:15px;">🪙 ${s.gold} Gold</div>
+            <div class="pill">Squad: ${s.squad.length} / ${maxCap}</div>
+            <div class="pill">Relics: ${s.relics.length}</div>
+          </div>
+        </div>
+
+        <div class="shop-squad-bar">
+          ${s.squad
+            .map((h, idx) => {
+              const def = getHeroDef(h.defId);
+              const refund = getHeroSellValue(h);
+              return `<div class="squad-slot-card">
+                <canvas width="42" height="42" data-hero="${h.defId}" data-tier="${h.tier}"></canvas>
+                <div style="font-weight:800; font-size:12px;">${idx === 0 ? '👑 ' : ''}${def.name} ${'★'.repeat(h.tier)}</div>
+                <div style="font-size:11px; color:#16a34a; font-weight:800;">${h.hp}/${h.maxHp} HP</div>
+                <div class="squad-slot-actions">
+                  <button class="btn btn-sm" data-move-left="${idx}" ${idx === 0 ? 'disabled' : ''}>◀</button>
+                  <button class="btn btn-sm" data-move-right="${idx}" ${idx === s.squad.length - 1 ? 'disabled' : ''}>▶</button>
+                  <button class="btn btn-sm btn-coral" data-sell="${idx}" ${s.squad.length <= 1 ? 'disabled' : ''} title="Sell for ${refund}g">+${refund}g</button>
+                </div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+
+        <div class="shop-main">
+          <div class="synergy-panel">
+            <div style="font-family:Fredoka,sans-serif; font-size:15px; font-weight:700;">Synergies (Unique)</div>
+            ${synergies
+              .map((syn) => {
+                const def = SYNERGIES[syn.id];
+                return `<div class="synergy-row ${syn.tier > 0 ? 'active' : ''}">
+                  <div style="display:flex; justify-content:space-between; font-weight:800;">
+                    <span>${def.icon} ${def.name}</span>
+                    <span>${syn.count} / 2 / 4</span>
+                  </div>
+                  <div style="font-size:10.5px; color:#4b5563; margin-top:2px;">
+                    ${syn.tier >= 4 ? `★ ${def.bonus4}` : syn.tier >= 2 ? `• ${def.bonus2}` : `2: ${def.bonus2}`}
+                  </div>
+                </div>`;
+              })
+              .join('')}
+          </div>
+
+          <div class="shop-right">
+            <div class="hero-shop-grid">
+              ${s.shopSlots
+                .map((slot, idx) => {
+                  if (!slot.heroId || slot.sold) {
+                    return `<div class="shop-card sold"><div style="margin:auto; font-weight:800;">SOLD</div></div>`;
+                  }
+                  const def = getHeroDef(slot.heroId);
+                  const affordable = canBuyHero(s, idx);
+                  const willMerge = wouldMergeOnBuy(s.squad, slot.heroId);
+                  const ownedT1 = s.squad.filter((h) => h.defId === slot.heroId && h.tier === 1).length;
+                  return `<div class="shop-card">
+                    ${willMerge ? '<div class="merge-badge">MERGE!</div>' : ownedT1 === 1 ? '<div class="merge-badge" style="background:#E0F2FE;">1/3</div>' : ''}
+                    <canvas width="52" height="52" data-hero="${def.id}"></canvas>
+                    <div style="font-family:Fredoka,sans-serif; font-size:16px; font-weight:700;">${def.name}</div>
+                    <div class="trait-pills">
+                      ${def.traits
+                        .map((t) => `<span class="trait-pill" style="background:${SYNERGIES[t].bgColor};">${SYNERGIES[t].icon} ${SYNERGIES[t].name}</span>`)
+                        .join('')}
+                    </div>
+                    <div style="font-size:11.5px; color:#374151; font-weight:700; line-height:1.25; flex:1;">${def.abilitySummary}</div>
+                    <div style="display:flex; gap:6px; width:100%;">
+                      <button class="btn btn-sm btn-primary" style="flex:1;" data-buy-hero="${idx}" ${affordable ? '' : 'disabled'}>🪙 ${def.cost}g</button>
+                      <button class="btn btn-sm" data-lock-hero="${idx}">${slot.locked ? '🔒' : '🔓'}</button>
+                    </div>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+
+            <div class="relic-shelf">
+              ${s.relicShopSlots
+                .map((slot, idx) => {
+                  if (!slot.relicId || slot.sold) {
+                    return `<div class="relic-card" style="opacity:0.4;"><span>Relic Acquired</span></div>`;
+                  }
+                  const r = getRelicDef(slot.relicId);
+                  return `<div class="relic-card">
+                    <div>
+                      <div style="font-weight:800; font-size:14px;">${r.icon} ${r.name}</div>
+                      <div style="font-size:11.5px; color:#4b5563; font-weight:700;">${r.description}</div>
+                    </div>
+                    <button class="btn btn-sm btn-primary" data-buy-relic="${idx}" ${s.gold >= r.cost ? '' : 'disabled'}>🪙 ${r.cost}g</button>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="shop-footer">
+          <div class="hud-group">
+            <button class="btn btn-sky" id="btn-reroll" ${s.freeRerolls > 0 || s.gold >= s.rerollCost ? '' : 'disabled'}>
+              🎲 Reroll (${s.freeRerolls > 0 ? 'FREE!' : `${s.rerollCost}g`})
+            </button>
+          </div>
+          <div class="next-wave-preview">
+            Next: <strong style="color:#FFE066;">${nextWave.previewTitle}</strong> — ${nextWave.previewHint}
+          </div>
+          <button class="btn btn-green" id="btn-next-wave" style="font-size:18px; padding:10px 26px;">
+            NEXT WAVE →
+          </button>
+        </div>
+      </div>
+    `;
+    this.hydratePortraits();
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-buy-hero]').forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.buyHero);
+        const res = buyHero(s, idx);
+        if (res.ok) {
+          this.cb.onBuy?.();
+          if (res.merges.length > 0) {
+            this.cb.onMerge?.(res.merges[res.merges.length - 1].newTier);
+          }
+          this.render(true);
+        }
+      };
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lock-hero]').forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.lockHero);
+        if (s.shopSlots[idx]) {
+          s.shopSlots[idx].locked = !s.shopSlots[idx].locked;
+          this.render(true);
+        }
+      };
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-buy-relic]').forEach((b) => {
+      b.onclick = () => {
+        const idx = Number(b.dataset.buyRelic);
+        if (buyRelic(s, idx)) {
+          this.cb.onBuy?.();
+          this.render(true);
+        }
+      };
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-move-left]').forEach((b) => {
+      b.onclick = () => {
+        moveHeroOrder(s, Number(b.dataset.moveLeft), -1);
+        this.render(true);
+      };
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-move-right]').forEach((b) => {
+      b.onclick = () => {
+        moveHeroOrder(s, Number(b.dataset.moveRight), 1);
+        this.render(true);
+      };
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-sell]').forEach((b) => {
+      b.onclick = () => {
+        sellHero(s, Number(b.dataset.sell));
+        this.render(true);
+      };
+    });
+
+    this.root.querySelector<HTMLButtonElement>('#btn-reroll')!.onclick = () => {
+      if (rerollShop(s)) {
+        this.cb.onBuy?.();
+        this.render(true);
+      }
+    };
+
+    this.root.querySelector<HTMLButtonElement>('#btn-next-wave')!.onclick = () => {
+      this.engine.startWave(s.wave + 1);
+    };
+  }
+
+  private renderRelicDraft(): void {
+    const s = this.engine.state;
+    this.root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:28px;">🎁 Boss Treasure — Pick 1 Relic!</h2>
+          <div class="draft-grid">
+            ${s.relicDraftOptions
+              .map((id) => {
+                const r = getRelicDef(id);
+                return `<div class="draft-card" data-draft="${id}">
+                  <div style="font-size:34px;">${r.icon}</div>
+                  <div style="font-family:Fredoka,sans-serif; font-size:18px; font-weight:700;">${r.name}</div>
+                  <div style="font-size:13px; color:#4b5563; font-weight:700;">${r.description}</div>
+                </div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.querySelectorAll<HTMLElement>('[data-draft]').forEach((el) => {
+      el.onclick = () => {
+        if (pickRelicDraft(s, el.dataset.draft ?? '')) {
+          this.cb.onMerge?.(2);
+          this.engine.openShop();
+        }
+      };
+    });
+  }
+
+  private renderPause(): void {
+    const s = this.engine.state;
+    this.root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card" style="max-width:420px;">
+          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:30px;">⏸ Paused</h2>
+          <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
+            <button class="btn btn-primary" id="btn-resume">▶ Resume</button>
+            <button class="btn" id="btn-toggle-ctrl">Control: ${s.controlMode === 'keys' ? '⌨️ Keyboard (A/D)' : '🖱️ Mouse Follow'}</button>
+            <button class="btn btn-coral" id="btn-quit">🏠 Return to Title</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.root.querySelector<HTMLButtonElement>('#btn-resume')!.onclick = () => {
+      s.paused = false;
+      this.render(true);
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-toggle-ctrl')!.onclick = () => {
+      this.engine.setControlMode(s.controlMode === 'keys' ? 'mouse' : 'keys');
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-quit')!.onclick = () => {
+      s.paused = false;
+      s.phase = 'title';
+      this.render(true);
+    };
+  }
+
+  private renderEndModal(victory: boolean): void {
+    const s = this.engine.state;
+    const mvp = [...s.squad].sort((a, b) => b.totalDamage - a.totalDamage)[0];
+    const mvpDef = mvp ? getHeroDef(mvp.defId) : null;
+
+    this.root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:34px; color:${victory ? '#16a34a' : '#e11d48'};">
+            ${victory ? '👑 VICTORY! Citadel Cleared!' : `💥 Defeated on Wave ${s.wave}`}
+          </h2>
+          ${
+            mvpDef
+              ? `<div class="pill" style="background:#FEF9C3;">
+                  <canvas width="36" height="36" data-hero="${mvpDef.id}" data-tier="${mvp.tier}"></canvas>
+                  MVP: ${mvpDef.name} (${mvp.totalDamage} dmg)
+                 </div>`
+              : ''
+          }
+          <div class="stats-grid">
+            <div class="stat-box"><div class="stat-val">${s.wave}</div><div class="stat-lbl">WAVE</div></div>
+            <div class="stat-box"><div class="stat-val">${s.score}</div><div class="stat-lbl">SCORE</div></div>
+            <div class="stat-box"><div class="stat-val">${s.stats.enemiesDefeated}</div><div class="stat-lbl">DEFEATED</div></div>
+            <div class="stat-box"><div class="stat-val">${s.stats.mergesCompleted}</div><div class="stat-lbl">MERGES</div></div>
+          </div>
+          <div style="display:flex; gap:12px;">
+            ${victory ? '<button class="btn btn-sky" id="btn-endless">∞ Continue Endless</button>' : ''}
+            <button class="btn btn-primary" id="btn-restart">↻ Play Again</button>
+            <button class="btn" id="btn-title">🏠 Title</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.hydratePortraits();
+
+    const endlessBtn = this.root.querySelector<HTMLButtonElement>('#btn-endless');
+    if (endlessBtn) {
+      endlessBtn.onclick = () => this.engine.continueEndless();
+    }
+    this.root.querySelector<HTMLButtonElement>('#btn-restart')!.onclick = () => {
+      this.engine.startRun(this.engine.selectedStarterId);
+    };
+    this.root.querySelector<HTMLButtonElement>('#btn-title')!.onclick = () => {
+      s.phase = 'title';
+      this.render(true);
+    };
+  }
+}
