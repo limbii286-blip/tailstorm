@@ -3,13 +3,13 @@ import type { HeroDef } from '../types';
 export const HEROES: HeroDef[] = [
   {
     id: 'bramble',
-    name: 'Diken',
-    title: 'Kirpi Şövalye',
+    name: 'Şövalye',
+    title: 'Dikenli Savaşçı',
     traits: ['vanguard', 'gale'],
     cost: 3,
     baseHp: 135,
-    baseDamage: 18,
-    attackInterval: 1.05,
+    baseDamage: 15,
+    attackInterval: 1.15,
     range: 105,
     attackStyle: 'spin_slash',
     primaryColor: '#52B788',
@@ -21,13 +21,13 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'pip',
-    name: 'Pıpır',
-    title: 'Mavi Kuş Okçu',
+    name: 'Okçu',
+    title: 'Rüzgar Nişancısı',
     traits: ['ranger', 'gale'],
     cost: 3,
     baseHp: 85,
-    baseDamage: 12,
-    attackInterval: 0.72,
+    baseDamage: 11,
+    attackInterval: 0.84,
     range: 340,
     attackStyle: 'twin_arrows',
     primaryColor: '#4EA8DE',
@@ -39,13 +39,13 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'ember',
-    name: 'Köz',
-    title: 'Tilki Ateşbüyücüsü',
+    name: 'Ateş Büyücüsü',
+    title: 'Kızıl Büyücü',
     traits: ['arcane', 'blaze'],
     cost: 3,
     baseHp: 88,
-    baseDamage: 19,
-    attackInterval: 1.25,
+    baseDamage: 17,
+    attackInterval: 1.32,
     range: 310,
     attackStyle: 'bouncing_fire',
     primaryColor: '#FF7B54',
@@ -57,13 +57,13 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'pebble',
-    name: 'Çakıl',
-    title: 'Buz Kaplumbağası',
+    name: 'Buz Muhafızı',
+    title: 'Zırhlı Tank',
     traits: ['vanguard', 'frost'],
     cost: 3,
     baseHp: 165,
-    baseDamage: 15,
-    attackInterval: 1.35,
+    baseDamage: 13,
+    attackInterval: 1.42,
     range: 120,
     attackStyle: 'frost_pulse',
     primaryColor: '#72EFDD',
@@ -75,13 +75,13 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'clover',
-    name: 'Yonca',
-    title: 'Mantar Şifacı',
+    name: 'Şifacı',
+    title: 'Doğa Rahibi',
     traits: ['arcane', 'gale'],
     cost: 3,
     baseHp: 95,
-    baseDamage: 14,
-    attackInterval: 1.45,
+    baseDamage: 12,
+    attackInterval: 1.55,
     range: 300,
     attackStyle: 'heal_spore',
     primaryColor: '#95D5B2',
@@ -93,8 +93,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'sizzle',
-    name: 'Cızır',
-    title: 'Alev Semenderi',
+    name: 'Alev Avcısı',
+    title: 'Ateş Nişancısı',
     traits: ['ranger', 'blaze'],
     cost: 4,
     baseHp: 100,
@@ -111,8 +111,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'glint',
-    name: 'Parıltı',
-    title: 'Kristal Baykuş',
+    name: 'Keskin Nişancı',
+    title: 'Buz Avcısı',
     traits: ['ranger', 'frost'],
     cost: 4,
     baseHp: 90,
@@ -129,8 +129,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'tumble',
-    name: 'Yuvar',
-    title: 'Bombacı Armadillo',
+    name: 'Bombacı',
+    title: 'Mayın Ustası',
     traits: ['vanguard', 'blaze'],
     cost: 4,
     baseHp: 150,
@@ -147,8 +147,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'nimbus',
-    name: 'Bulut',
-    title: 'Fırtına Ruhu',
+    name: 'Fırtına Büyücüsü',
+    title: 'Buzul Büyücü',
     traits: ['arcane', 'frost'],
     cost: 4,
     baseHp: 98,
@@ -165,8 +165,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'kestrel',
-    name: 'Şahin',
-    title: 'Altın Doğan',
+    name: 'Bumerangçı',
+    title: 'Altın Savaşçı',
     traits: ['ranger', 'vanguard'],
     cost: 5,
     baseHp: 145,
@@ -183,8 +183,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'solara',
-    name: 'Güneşa',
-    title: 'Güneş Aslanı',
+    name: 'Güneş Büyücüsü',
+    title: 'Yüce Büyücü',
     traits: ['arcane', 'blaze'],
     cost: 5,
     baseHp: 118,
@@ -201,8 +201,8 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'zephyra',
-    name: 'Poyraz',
-    title: 'Fırtına Ejderhası',
+    name: 'Yıldırım Şövalyesi',
+    title: 'Fırtına Ejderi',
     traits: ['vanguard', 'gale'],
     cost: 5,
     baseHp: 155,
@@ -228,7 +228,7 @@ export function getHeroDef(id: string): HeroDef {
 }
 
 export function getHeroTierMultipliers(tier: 1 | 2 | 3): { hp: number; dmg: number } {
-  if (tier === 2) return { hp: 1.85, dmg: 1.7 };
-  if (tier === 3) return { hp: 3.2, dmg: 2.9 };
+  if (tier === 2) return { hp: 1.9, dmg: 1.8 };
+  if (tier === 3) return { hp: 3.4, dmg: 3.1 };
   return { hp: 1, dmg: 1 };
 }

@@ -149,9 +149,17 @@ export function updateSnakeMovement(
     callbacks?.onDash?.(aliveHead.x, aliveHead.y, gale4);
   }
 
-  // Steering
+  // Steering (explicit left/right buttons take priority over mouse/touch follow)
   const turnRate = state.dashTimer > 0 ? TURN_SPEED * 1.15 : TURN_SPEED;
-  if (state.controlMode === 'mouse' && input.mouseActive) {
+  if (input.left || input.right) {
+    let steer = 0;
+    if (input.left) steer -= 1;
+    if (input.right) steer += 1;
+    if (steer !== 0) {
+      state.headAngle = normalizeAngle(state.headAngle + steer * turnRate * dt);
+      state.tutorial.steered = true;
+    }
+  } else if ((state.controlMode === 'mouse' && input.mouseActive) || input.touchActive) {
     const d = dist(aliveHead.x, aliveHead.y, input.mouseX, input.mouseY);
     if (d > 14) {
       const targetAngle = Math.atan2(input.mouseY - aliveHead.y, input.mouseX - aliveHead.x);
@@ -161,14 +169,6 @@ export function updateSnakeMovement(
         state.headAngle + clamp(diff, -maxTurn, maxTurn),
       );
       if (Math.abs(diff) > 0.1) state.tutorial.steered = true;
-    }
-  } else {
-    let steer = 0;
-    if (input.left) steer -= 1;
-    if (input.right) steer += 1;
-    if (steer !== 0) {
-      state.headAngle = normalizeAngle(state.headAngle + steer * turnRate * dt);
-      state.tutorial.steered = true;
     }
   }
 

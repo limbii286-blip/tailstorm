@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HEROES } from '../game/data/heroes';
 import { getWaveDef } from '../game/data/waves';
-import { fireHeroAttack, spawnEnemy, updateEnemies, updateProjectiles, updateZones } from '../game/simulation/combat';
+import { damageEnemy, fireHeroAttack, spawnEnemy, updateEnemies, updateProjectiles, updateZones } from '../game/simulation/combat';
 import { createInitialRunState, GameEngine } from '../game/simulation/engine';
 import { createHeroInstance } from '../game/simulation/shop';
 import type { ActiveSynergy } from '../game/types';
@@ -66,5 +66,28 @@ describe('Waves, Hero Attacks & Bosses', () => {
     engine.state.waveClearTimer = 0.01;
     engine.update(0.02, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
     expect(engine.state.phase).toBe('victory');
+  });
+
+  it('applies Shield Crab directional frontal armor and Elite scaling', () => {
+    const state = createInitialRunState('meadow_scouts');
+    const crab = spawnEnemy(state, 'shield_crab', 400, 350, 1, 1, 0, false);
+    crab.angle = 0; // facing right
+    const startHp = crab.hp;
+
+    // Frontal hit (projectile flying left, incomingAngle = PI -> hitFromAngle = 0)
+    damageEnemy(state, crab, 100, [], { incomingAngle: Math.PI });
+    const frontalDmg = startHp - crab.hp;
+
+    // Flanking hit from behind (projectile flying right, incomingAngle = 0 -> hitFromAngle = PI)
+    const afterFrontHp = crab.hp;
+    damageEnemy(state, crab, 100, [], { incomingAngle: 0 });
+    const flankDmg = afterFrontHp - crab.hp;
+
+    expect(frontalDmg).toBeLessThan(flankDmg);
+
+    const normalSlime = spawnEnemy(state, 'slime_hopper', 200, 200, 1, 1, 0, false);
+    const eliteSlime = spawnEnemy(state, 'slime_hopper', 250, 200, 1, 1, 0, true);
+    expect(eliteSlime.isElite).toBe(true);
+    expect(eliteSlime.maxHp).toBeGreaterThan(normalSlime.maxHp * 1.9);
   });
 });

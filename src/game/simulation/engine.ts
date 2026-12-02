@@ -84,6 +84,8 @@ export function createInitialRunState(
     gold: 6,
     rerollCost: 2,
     freeRerolls: 0,
+    healCost: 3,
+    healedThisShop: false,
     controlMode,
 
     squad: [],
@@ -120,6 +122,9 @@ export function createInitialRunState(
     hitstopTimer: 0,
     coinCombo: 0,
     coinComboTimer: 0,
+    combo: 0,
+    comboTimer: 0,
+    dashGhosts: [],
 
     stats: {
       enemiesDefeated: 0,
@@ -188,6 +193,9 @@ export class GameEngine {
     this.state.dashTimer = 0;
     this.state.dashCooldown = 0;
     this.state.invulnTimer = 1.0;
+    this.state.combo = 0;
+    this.state.comboTimer = 0;
+    this.state.dashGhosts = [];
 
     if (waveDef.isBossWave && waveDef.bossKind) {
       this.state.bossBannerTimer = 2.4;
@@ -243,6 +251,21 @@ export class GameEngine {
     }
     if (this.state.bossBannerTimer > 0) {
       this.state.bossBannerTimer = Math.max(0, this.state.bossBannerTimer - dt);
+    }
+    if (this.state.comboTimer > 0) {
+      this.state.comboTimer = Math.max(0, this.state.comboTimer - dt);
+      if (this.state.comboTimer === 0) this.state.combo = 0;
+    }
+    for (let i = this.state.dashGhosts.length - 1; i >= 0; i--) {
+      this.state.dashGhosts[i].alpha -= dt * 3.5;
+      if (this.state.dashGhosts[i].alpha <= 0) this.state.dashGhosts.splice(i, 1);
+    }
+    if (this.state.dashTimer > 0 && Math.random() < dt * 28) {
+      for (const h of this.state.squad) {
+        if (h.alive) {
+          this.state.dashGhosts.push({ x: h.x, y: h.y, defId: h.defId, alpha: 0.42 });
+        }
+      }
     }
 
     if (this.state.hitstopTimer > 0) {
@@ -390,6 +413,7 @@ export class GameEngine {
 
   public openShop(): void {
     this.state.phase = 'shop';
+    this.state.healedThisShop = false;
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
     this.state.shopSlots = rollHeroShop(this.state.wave + 1, this.state.shopSlots);
     this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);

@@ -72,6 +72,7 @@ export function createHeroInstance(
     maxHp,
     alive: true,
     attackCooldown: Math.random() * 0.25,
+    attackAnimTimer: 0,
     animPhase: Math.random() * Math.PI * 2,
     flashTimer: 0,
     shieldTimer: 0,
@@ -285,13 +286,18 @@ export function rerollShop(state: RunState): boolean {
   return true;
 }
 
+export function computeBaseInterest(gold: number): number {
+  return Math.min(3, Math.floor(gold / 5));
+}
+
 export function computeWaveRewardGold(state: RunState): number {
-  const base = 5 + Math.floor(state.wave / 2);
+  const base = 4 + Math.floor(state.wave / 2);
+  const baseInterest = computeBaseInterest(state.gold);
   const clover = state.relics.includes('lucky_clover') ? 2 : 0;
   const piggy = state.relics.includes('golden_piggy')
     ? Math.min(5, Math.floor(state.gold / 5))
     : 0;
-  return base + clover + piggy;
+  return base + baseInterest + clover + piggy;
 }
 
 export function applyBetweenWaveHealing(state: RunState): void {
@@ -299,12 +305,32 @@ export function applyBetweenWaveHealing(state: RunState): void {
   for (const hero of state.squad) {
     if (!hero.alive) {
       hero.alive = true;
-      hero.hp = Math.max(1, Math.round(hero.maxHp * (hasHoney ? 0.55 : 0.35)));
+      hero.hp = Math.max(1, Math.round(hero.maxHp * (hasHoney ? 0.5 : 0.25)));
     } else {
-      const healPct = hasHoney ? 0.45 : 0.22;
+      const healPct = hasHoney ? 0.28 : 0.1;
       hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * healPct));
     }
     hero.flashTimer = 0;
     hero.hasShield = false;
   }
+}
+
+export function canHealSquadInShop(state: RunState): boolean {
+  if (state.healedThisShop || state.gold < state.healCost) return false;
+  return state.squad.some((h) => !h.alive || h.hp < h.maxHp);
+}
+
+export function healSquadInShop(state: RunState): boolean {
+  if (!canHealSquadInShop(state)) return false;
+  state.gold -= state.healCost;
+  state.healedThisShop = true;
+  for (const hero of state.squad) {
+    if (!hero.alive) {
+      hero.alive = true;
+      hero.hp = Math.max(1, Math.round(hero.maxHp * 0.35));
+    } else {
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * 0.35));
+    }
+  }
+  return true;
 }

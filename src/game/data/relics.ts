@@ -142,22 +142,22 @@ export function getRelicDef(id: string): RelicDef {
 export const STARTER_SQUADS: StarterSquadDef[] = [
   {
     id: 'meadow_scouts',
-    name: 'Çayır İzci Takımı',
-    tagline: 'Fırtına (2) • Çevik dönüş saldırısı & ikiz rüzgar oku',
+    name: 'Şövalye & Okçu',
+    tagline: 'Fırtına (2) • Yakın dövüş & seri ok atışları',
     heroIds: ['bramble', 'pip'],
     accentColor: '#52B788',
   },
   {
     id: 'ember_sparks',
-    name: 'Köz Kıvılcımları',
-    tagline: 'Gizem (2) • Alev havuzları & şifalı spor atışları',
+    name: 'Büyücü & Şifacı',
+    tagline: 'Gizem (2) • Ateş Büyücüsü + Şifacı',
     heroIds: ['ember', 'clover'],
     accentColor: '#FF7B54',
   },
   {
     id: 'frost_guard',
-    name: 'Buz Muhafızları',
-    tagline: 'Kontrol • Dondurucu kaplumbağa & seri oklar',
+    name: 'Muhafız & Okçu',
+    tagline: 'Kontrol • Buz Muhafızı + Okçu',
     heroIds: ['pebble', 'pip'],
     accentColor: '#38BDF8',
   },

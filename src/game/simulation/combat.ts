@@ -8,7 +8,7 @@ import { ENEMIES } from '../data/enemies';
 import { getHeroDef, getHeroTierMultipliers } from '../data/heroes';
 import { computeSynergies, getSynergyTier } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
-import { clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
+import { angleDiff, clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
 import type {
   ActiveSynergy,
   EnemyInstance,
@@ -108,24 +108,31 @@ export function spawnEnemy(
   hpScale: number,
   speedScale: number,
   spawnDelay = 0.55,
+  isElite = false,
 ): EnemyInstance {
   const def = ENEMIES[kind];
-  const hp = Math.round(def.baseHp * hpScale);
+  const eliteHp = isElite && !def.isBoss ? 2.1 : 1;
+  const eliteRad = isElite && !def.isBoss ? 1.22 : 1;
+  const eliteSpd = isElite && !def.isBoss ? 1.12 : 1;
+  const eliteDmg = isElite && !def.isBoss ? 1.25 : 1;
+  const hp = Math.round(def.baseHp * hpScale * eliteHp);
+  const rad = Math.round(def.radius * eliteRad);
   const enemy: EnemyInstance = {
     uid: state.nextUid++,
     kind,
     isBoss: def.isBoss,
+    isElite: isElite && !def.isBoss,
     name: def.name,
-    x: clamp(x, ARENA.x + def.radius + 10, ARENA.x + ARENA.w - def.radius - 10),
-    y: clamp(y, ARENA.y + def.radius + 10, ARENA.y + ARENA.h - def.radius - 10),
+    x: clamp(x, ARENA.x + rad + 10, ARENA.x + ARENA.w - rad - 10),
+    y: clamp(y, ARENA.y + rad + 10, ARENA.y + ARENA.h - rad - 10),
     vx: 0,
     vy: 0,
     angle: Math.random() * Math.PI * 2,
-    radius: def.radius,
+    radius: rad,
     hp,
     maxHp: hp,
-    speed: def.speed * speedScale,
-    contactDamage: Math.round(def.contactDamage * (1 + (state.wave - 1) * 0.035)),
+    speed: def.speed * speedScale * eliteSpd,
+    contactDamage: Math.round(def.contactDamage * (1 + (state.wave - 1) * 0.04) * eliteDmg),
     spawnDelay,
     flashTimer: 0,
     burnTimer: 0,
@@ -142,8 +149,8 @@ export function spawnEnemy(
 
   if (kind === 'boss_pyroclast') {
     enemy.segments = [];
-    for (let i = 0; i < 8; i++) {
-      enemy.segments.push({ x: enemy.x - i * 24, y: enemy.y });
+    for (let i = 0; i < 10; i++) {
+      enemy.segments.push({ x: enemy.x - i * 22, y: enemy.y });
     }
     enemy.trail = [{ x: enemy.x, y: enemy.y }];
   }
@@ -201,8 +208,27 @@ function getSafeSpawnPosition(
 }
 
 export function updateWaveSpawning(state: RunState, dt: number): void {
+  const prevElapsed = state.waveElapsed;
   state.waveElapsed += dt;
   const waveDef = getWaveDef(state.wave);
+  const eliteChance = waveDef.eliteChance ?? 0;
+
+  // Mid-wave risk-reward star/gold chest near arena center every ~14s
+  if (!waveDef.isBossWave && Math.floor(prevElapsed / 14) < Math.floor(state.waveElapsed / 14)) {
+    const cx = ARENA.x + ARENA.w / 2 + randRange(-140, 140);
+    const cy = ARENA.y + ARENA.h / 2 + randRange(-90, 90);
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: Math.random() < 0.45 ? 'star' : 'gold',
+      x: cx,
+      y: cy,
+      vx: 0,
+      vy: 0,
+      value: 3,
+      life: 16,
+      bobPhase: 0,
+    });
+  }
 
   for (let i = state.pendingGroups.length - 1; i >= 0; i--) {
     const group = state.pendingGroups[i];
@@ -217,7 +243,8 @@ export function updateWaveSpawning(state: RunState, dt: number): void {
           ENEMIES[group.kind].isBoss
             ? { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 130 }
             : getSafeSpawnPosition(state, group.formation, c, group.count, clusterCenter);
-        spawnEnemy(state, group.kind, pos.x, pos.y, waveDef.hpScale, waveDef.speedScale);
+        const isElite = !ENEMIES[group.kind].isBoss && eliteChance > 0 && Math.random() < eliteChance;
+        spawnEnemy(state, group.kind, pos.x, pos.y, waveDef.hpScale, waveDef.speedScale, 0.55, isElite);
       }
       state.pendingGroups.splice(i, 1);
     }
@@ -236,6 +263,7 @@ export function damageEnemy(
     applyBurn?: boolean;
     knockbackX?: number;
     knockbackY?: number;
+    incomingAngle?: number;
     callbacks?: CombatCallbacks;
   } = {},
 ): void {
@@ -245,6 +273,15 @@ export function damageEnemy(
   const blazeTier = getSynergyTier(synergies, 'blaze');
 
   let dmg = rawAmount;
+  let blockedByArmor = false;
+  // Shield Crab directional frontal armor!
+  if (enemy.kind === 'shield_crab' && options.incomingAngle !== undefined) {
+    const hitFromAngle = normalizeAngle(options.incomingAngle + Math.PI);
+    if (Math.abs(angleDiff(enemy.angle, hitFromAngle)) < 1.1) {
+      dmg *= 0.45;
+      blockedByArmor = true;
+    }
+  }
   if (enemy.chillTimer > 0) {
     if (frostTier >= 4) dmg *= 1.3;
     if (state.relics.includes('frostbite_core')) dmg *= 1.25;
@@ -287,9 +324,9 @@ export function damageEnemy(
     state,
     enemy.x,
     enemy.y - enemy.radius * 0.6,
-    options.isCrit ? `${finalDmg}!` : `${finalDmg}`,
-    options.isCrit ? '#FFE066' : '#FFFFFF',
-    options.isCrit ? 1.25 : 0.95,
+    blockedByArmor ? `ZIRH! ${finalDmg}` : options.isCrit ? `${finalDmg}!` : `${finalDmg}`,
+    blockedByArmor ? '#94A3B8' : options.isCrit ? '#FFE066' : '#FFFFFF',
+    options.isCrit ? 1.25 : blockedByArmor ? 0.85 : 0.95,
   );
   options.callbacks?.onHit?.(Boolean(options.isCrit));
 
@@ -306,11 +343,20 @@ function handleEnemyDeath(
 ): void {
   const def = ENEMIES[enemy.kind];
   state.stats.enemiesDefeated += 1;
-  state.score += def.scoreValue;
+  state.combo += 1;
+  state.comboTimer = 3.5;
+  const comboMult = 1 + Math.floor(state.combo / 5) * 0.1;
+  state.score += Math.round(def.scoreValue * (enemy.isElite ? 2 : 1) * comboMult);
   callbacks?.onEnemyPop?.(enemy.isBoss);
 
-  spawnParticles(state, enemy.x, enemy.y, def.primaryColor, enemy.isBoss ? 34 : 12, enemy.isBoss ? 240 : 140, enemy.isBoss ? 7 : 4.5, 0.5);
-  spawnRingParticle(state, enemy.x, enemy.y, def.primaryColor, enemy.radius * 1.8, 0.28);
+  spawnParticles(state, enemy.x, enemy.y, def.primaryColor, enemy.isBoss ? 34 : enemy.isElite ? 20 : 12, enemy.isBoss ? 240 : 140, enemy.isBoss ? 7 : 4.5, 0.5);
+  spawnRingParticle(state, enemy.x, enemy.y, enemy.isElite ? '#FDE047' : def.primaryColor, enemy.radius * 1.8, 0.28);
+
+  if (enemy.isElite && state.wave >= 6) {
+    for (let k = 0; k < 6; k++) {
+      fireEnemyBullet(state, enemy.x, enemy.y, (k / 6) * Math.PI * 2, 165, Math.round(11 + state.wave * 0.8));
+    }
+  }
 
   if (enemy.isBoss) {
     state.cameraShake = Math.max(state.cameraShake, 12);
@@ -383,7 +429,9 @@ function handleEnemyDeath(
   }
 
   // Pickups
-  const coinCount = enemy.isBoss ? 8 : Math.random() < def.goldChance ? 1 : 0;
+  const bonusGold = enemy.isElite ? 2 : 0;
+  const goldBonusChance = state.combo >= 10 ? 0.15 : 0;
+  const coinCount = enemy.isBoss ? 8 : bonusGold + (Math.random() < def.goldChance + goldBonusChance ? 1 : 0);
   for (let i = 0; i < coinCount; i++) {
     state.pickups.push({
       uid: state.nextUid++,
@@ -398,7 +446,7 @@ function handleEnemyDeath(
     });
   }
 
-  if (enemy.isBoss || Math.random() < 0.075) {
+  if (enemy.isBoss || enemy.isElite || Math.random() < 0.075) {
     state.pickups.push({
       uid: state.nextUid++,
       kind: 'heart',
@@ -567,6 +615,7 @@ export function fireHeroAttack(
     : hero.angle;
 
   callbacks?.onAttack?.(def.attackStyle);
+  hero.attackAnimTimer = 0.18;
 
   switch (def.attackStyle) {
     case 'spin_slash': {
@@ -992,6 +1041,7 @@ export function updateHeroesCombat(
 
     hero.animPhase += dt * 7;
     if (hero.flashTimer > 0) hero.flashTimer = Math.max(0, hero.flashTimer - dt);
+    if (hero.attackAnimTimer > 0) hero.attackAnimTimer = Math.max(0, hero.attackAnimTimer - dt);
 
     // Vanguard-4 regenerating Golden Shield
     if (vanguardTier >= 4 && !hero.hasShield) {
@@ -1136,8 +1186,19 @@ export function updateEnemies(
     for (let hIdx = 0; hIdx < state.squad.length; hIdx++) {
       const hero = state.squad[hIdx];
       if (!hero.alive) continue;
+      let hit = false;
       const hitDist = e.radius * 0.85 + 14;
       if (distSq(e.x, e.y, hero.x, hero.y) <= hitDist * hitDist) {
+        hit = true;
+      } else if (e.kind === 'boss_pyroclast' && e.segments) {
+        for (const seg of e.segments) {
+          if (distSq(seg.x, seg.y, hero.x, hero.y) <= 24 * 24) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) {
         // Headstrong Crown dash slam!
         if (
           hIdx === 0 &&
@@ -1334,6 +1395,11 @@ function updateEnemyBehavior(
     }
 
     case 'boss_slimeshroom': {
+      if (!e.enraged && e.hp < e.maxHp * 0.45) {
+        e.enraged = true;
+        e.speed *= 1.25;
+        spawnFloatingText(state, e.x, e.y - 45, 'ÖFKELENDİ!', '#FF4757', 1.35);
+      }
       e.aiTimer -= dt;
       if (e.aiState === 'chase') {
         e.x += Math.cos(toTargetAng) * spd * dt;
@@ -1341,7 +1407,7 @@ function updateEnemyBehavior(
         if (e.aiTimer <= 0) {
           if (Math.random() < 0.55) {
             e.aiState = 'windup';
-            e.aiTimer = 0.85;
+            e.aiTimer = e.enraged ? 0.65 : 0.85;
             e.targetX = targetHero.x;
             e.targetY = targetHero.y;
             state.zones.push({
@@ -1350,17 +1416,17 @@ function updateEnemyBehavior(
               kind: 'enemy_slam',
               x: e.targetX,
               y: e.targetY,
-              radius: 95,
-              damage: 24,
+              radius: 100,
+              damage: 26,
               timer: 0,
-              duration: 0.85,
+              duration: e.aiTimer,
               triggered: false,
               color: '#FF4757',
             });
           } else {
-            e.aiTimer = 2.2;
-            for (let k = 0; k < 10; k++) {
-              fireEnemyBullet(state, e.x, e.y, (k / 10) * Math.PI * 2, 165, 14);
+            e.aiTimer = e.enraged ? 1.65 : 2.0;
+            for (let k = 0; k < 12; k++) {
+              fireEnemyBullet(state, e.x, e.y, (k / 12) * Math.PI * 2, 175, 15);
             }
           }
         }
@@ -1369,11 +1435,12 @@ function updateEnemyBehavior(
           e.x = e.targetX;
           e.y = e.targetY;
           e.aiState = 'chase';
-          e.aiTimer = 2.0;
+          e.aiTimer = e.enraged ? 1.4 : 1.85;
           state.cameraShake = Math.max(state.cameraShake, 6);
-          spawnRingParticle(state, e.x, e.y, '#84CC16', 95, 0.35);
-          if (state.enemies.length < 14) {
-            spawnEnemy(state, 'slime_hopper', e.x + 30, e.y, 0.85, 1, 0.3);
+          spawnRingParticle(state, e.x, e.y, '#84CC16', 100, 0.35);
+          if (state.enemies.length < 15) {
+            spawnEnemy(state, 'slime_hopper', e.x + 28, e.y, 0.9, 1.05, 0.25);
+            spawnEnemy(state, 'slime_hopper', e.x - 28, e.y, 0.9, 1.05, 0.25);
           }
         }
       }
@@ -1387,20 +1454,20 @@ function updateEnemyBehavior(
         e.y += Math.sin(toTargetAng) * spd * dt;
         e.angle = toTargetAng;
         if (e.aiTimer <= 0) {
-          if (Math.random() < 0.5) {
+          if (Math.random() < 0.52) {
             e.aiState = 'windup';
-            e.aiTimer = 0.65;
+            e.aiTimer = 0.55;
             e.aimAngle = toTargetAng;
           } else {
-            e.aiTimer = 2.1;
-            for (let k = 0; k < 12; k++) {
+            e.aiTimer = 1.85;
+            for (let k = 0; k < 14; k++) {
               fireEnemyBullet(
                 state,
                 e.x,
                 e.y,
-                (k / 12) * Math.PI * 2 + e.angle,
-                180,
-                16,
+                (k / 14) * Math.PI * 2 + e.angle,
+                195,
+                17,
                 'enemy_bubble',
                 8,
               );
@@ -1413,11 +1480,11 @@ function updateEnemyBehavior(
           e.aiTimer = 0.52;
         }
       } else if (e.aiState === 'dash') {
-        e.x += Math.cos(e.aimAngle) * spd * 3.8 * dt;
-        e.y += Math.sin(e.aimAngle) * spd * 3.8 * dt;
+        e.x += Math.cos(e.aimAngle) * spd * 4.1 * dt;
+        e.y += Math.sin(e.aimAngle) * spd * 4.1 * dt;
         if (e.aiTimer <= 0) {
           e.aiState = 'chase';
-          e.aiTimer = 1.9;
+          e.aiTimer = 1.65;
         }
       }
       break;
@@ -1426,15 +1493,15 @@ function updateEnemyBehavior(
     case 'boss_pyroclast': {
       // Slithers smoothly toward hero while curving
       const diff = normalizeAngle(toTargetAng - e.angle);
-      e.angle = normalizeAngle(e.angle + clamp(diff, -2.1 * dt, 2.1 * dt));
+      e.angle = normalizeAngle(e.angle + clamp(diff, -2.3 * dt, 2.3 * dt));
       e.x += Math.cos(e.angle) * spd * dt;
       e.y += Math.sin(e.angle) * spd * dt;
 
       if (e.segments && e.trail) {
         e.trail.unshift({ x: e.x, y: e.y });
-        if (e.trail.length > 260) e.trail.pop();
+        if (e.trail.length > 320) e.trail.pop();
         for (let s = 0; s < e.segments.length; s++) {
-          const idx = Math.min(e.trail.length - 1, (s + 1) * 7);
+          const idx = Math.min(e.trail.length - 1, (s + 1) * 6);
           e.segments[s].x = e.trail[idx].x;
           e.segments[s].y = e.trail[idx].y;
         }
@@ -1442,9 +1509,9 @@ function updateEnemyBehavior(
 
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 1.65;
-        for (let k = -2; k <= 2; k++) {
-          fireEnemyBullet(state, e.x, e.y, e.angle + k * 0.24, 195, 17, 'enemy_orb', 8);
+        e.aiTimer = 1.4;
+        for (let k = -3; k <= 3; k++) {
+          fireEnemyBullet(state, e.x, e.y, e.angle + k * 0.22, 205, 18, 'enemy_orb', 8);
         }
         state.zones.push({
           uid: state.nextUid++,
@@ -1452,10 +1519,10 @@ function updateEnemyBehavior(
           kind: 'lava_pool',
           x: e.x,
           y: e.y,
-          radius: 44,
-          damage: 10,
+          radius: 48,
+          damage: 13,
           timer: 0,
-          duration: 3.8,
+          duration: 4.5,
           triggered: false,
           tickTimer: 0.35,
           color: '#F97316',
@@ -1465,52 +1532,56 @@ function updateEnemyBehavior(
     }
 
     case 'boss_nyxara': {
-      if (!e.phase2 && e.hp < e.maxHp * 0.5) {
+      if (!e.phase2 && e.hp < e.maxHp * 0.55) {
         e.phase2 = true;
         spawnRingParticle(state, e.x, e.y, '#C084FC', 120, 0.45);
         spawnFloatingText(state, e.x, e.y - 45, '2. AŞAMA!', '#FDE047', 1.45);
       }
 
-      // Hover gracefully near center-ish while drifting toward player
       const cx = ARENA.x + ARENA.w / 2;
       const cy = ARENA.y + ARENA.h / 2;
       const hoverAng = Math.atan2(cy - e.y, cx - e.x);
-      e.x += Math.cos(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.7 * dt;
-      e.y += Math.sin(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.7 * dt;
-      e.angle += dt * (e.phase2 ? 2.4 : 1.4);
+      e.x += Math.cos(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.75 * dt;
+      e.y += Math.sin(e.phase2 ? toTargetAng : hoverAng * 0.4 + toTargetAng * 0.6) * spd * 0.75 * dt;
+      e.angle += dt * (e.phase2 ? 2.6 : 1.5);
 
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = e.phase2 ? 1.55 : 2.0;
-        const count = e.phase2 ? 14 : 10;
+        e.aiTimer = e.phase2 ? 1.4 : 1.85;
+        const count = e.phase2 ? 16 : 12;
         for (let k = 0; k < count; k++) {
           fireEnemyBullet(
             state,
             e.x,
             e.y,
             (k / count) * Math.PI * 2 + e.angle,
-            e.phase2 ? 215 : 180,
-            18,
+            e.phase2 ? 225 : 190,
+            19,
             'enemy_star',
             8,
           );
         }
         if (e.phase2) {
-          state.zones.push({
-            uid: state.nextUid++,
-            fromPlayer: false,
-            kind: 'enemy_laser',
-            x: e.x,
-            y: e.y,
-            radius: 22,
-            damage: 24,
-            timer: 0,
-            duration: 1.05,
-            triggered: false,
-            angle: toTargetAng,
-            length: 520,
-            color: '#F43F5E',
-          });
+          for (const offset of [-0.32, 0.32]) {
+            state.zones.push({
+              uid: state.nextUid++,
+              fromPlayer: false,
+              kind: 'enemy_laser',
+              x: e.x,
+              y: e.y,
+              radius: 22,
+              damage: 26,
+              timer: 0,
+              duration: 1.0,
+              triggered: false,
+              angle: toTargetAng + offset,
+              length: 540,
+              color: '#F43F5E',
+            });
+          }
+          if (state.enemies.length < 4) {
+            spawnEnemy(state, 'void_weaver', e.x + 60, e.y, 1.8, 1.1, 0.45);
+          }
         }
       }
       break;
@@ -1568,6 +1639,19 @@ export function updateProjectiles(
       }
     }
 
+    if (
+      p.kind === 'arrow' ||
+      p.kind === 'icicle' ||
+      p.kind === 'fireball' ||
+      p.kind === 'boomerang' ||
+      p.kind === 'wind_blade' ||
+      p.kind === 'enemy_star'
+    ) {
+      if (!p.trail) p.trail = [];
+      p.trail.unshift({ x: p.x, y: p.y });
+      if (p.trail.length > 6) p.trail.pop();
+    }
+
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
@@ -1610,6 +1694,7 @@ export function updateProjectiles(
             isCrit,
             applyChill: p.applyChill,
             applyBurn: p.applyBurn,
+            incomingAngle: Math.atan2(p.vy, p.vx),
             callbacks,
           });
           if (p.leaveFirePool) {

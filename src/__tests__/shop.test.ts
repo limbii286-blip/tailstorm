@@ -4,9 +4,11 @@ import { createInitialRunState } from '../game/simulation/engine';
 import {
   buyHero,
   canBuyHero,
+  computeBaseInterest,
   computeWaveRewardGold,
   createHeroInstance,
   getMaxSquadSize,
+  healSquadInShop,
   sellHero,
 } from '../game/simulation/shop';
 
@@ -89,13 +91,28 @@ describe('Shop, Merging & Synergies', () => {
     expect(syns.find((s) => s.id === 'gale')?.tier).toBe(4);
   });
 
-  it('caps Golden Piggy interest at +5 gold', () => {
+  it('caps Golden Piggy interest at +5 gold and base interest at +3 gold', () => {
     const state = createInitialRunState('meadow_scouts');
     state.wave = 4;
     state.gold = 100;
+    expect(computeBaseInterest(state.gold)).toBe(3);
     const withoutPiggy = computeWaveRewardGold(state);
     state.relics.push('golden_piggy');
     const withPiggy = computeWaveRewardGold(state);
     expect(withPiggy - withoutPiggy).toBe(5);
+  });
+
+  it('allows healing the squad once per shop for 3 gold', () => {
+    const state = createInitialRunState('meadow_scouts');
+    state.gold = 10;
+    state.squad[0].hp = 40;
+    state.squad[1].alive = false;
+    state.squad[1].hp = 0;
+
+    expect(healSquadInShop(state)).toBe(true);
+    expect(state.gold).toBe(7);
+    expect(state.squad[0].hp).toBeGreaterThan(40);
+    expect(state.squad[1].alive).toBe(true);
+    expect(healSquadInShop(state)).toBe(false); // once per shop
   });
 });

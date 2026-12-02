@@ -9,8 +9,11 @@ import {
   buyHero,
   buyRelic,
   canBuyHero,
+  canHealSquadInShop,
+  computeBaseInterest,
   getHeroSellValue,
   getMaxSquadSize,
+  healSquadInShop,
   moveHeroOrder,
   pickRelicDraft,
   rerollShop,
@@ -44,6 +47,8 @@ export class GameHud {
       s.paused,
       s.wave,
       s.gold,
+      s.combo >= 3 ? s.combo : 0,
+      s.healedThisShop,
       s.controlMode,
       this.engine.selectedStarterId,
       this.engine.persistent.sfxEnabled,
@@ -142,7 +147,7 @@ export class GameHud {
         </div>
         <button class="btn btn-primary" id="btn-play" style="font-size:22px; padding:12px 40px;">▶ OYNA</button>
         <div class="pill" style="font-size:12px;">
-          Yön: A/D veya ◀/▶ (Fare için M) &nbsp;•&nbsp; Atılma: Boşluk / Shift &nbsp;•&nbsp; Duraklat: Esc
+          Dokun &amp; Sürükle / ◀ ▶ • ⚡ Atıl • Klavye: A/D + Boşluk
         </div>
       </div>
     `;
@@ -176,6 +181,7 @@ export class GameHud {
           <div class="pill">Dalga ${s.wave}${s.endless ? ' ∞' : '/20'} • ${biomeName}</div>
           <div class="pill" style="background:#FEF08A;">🪙 ${s.gold} Altın</div>
           <div class="pill">⭐ ${s.score}</div>
+          ${s.combo >= 3 ? `<div class="pill" style="background:#FED7AA;">🔥 x${s.combo} Kombo</div>` : ''}
         </div>
         ${
           boss
@@ -242,13 +248,17 @@ export class GameHud {
     const synergies = computeSynergies(s.squad);
     const maxCap = getMaxSquadSize(s);
     const nextWave = getWaveDef(s.wave + 1);
+    const baseInterest = computeBaseInterest(s.gold);
+    const piggyInterest = s.relics.includes('golden_piggy') ? Math.min(5, Math.floor(s.gold / 5)) : 0;
+    const totalInterest = baseInterest + piggyInterest;
+    const canHeal = canHealSquadInShop(s);
 
     this.root.innerHTML = `
       <div class="shop-overlay">
         <div class="shop-header">
           <h2 class="shop-title">⛺ Kamp Dükkanı — ${s.wave}. Dalga Geçildi!</h2>
           <div class="hud-group">
-            <div class="pill" style="background:#FEF08A; font-size:15px;">🪙 ${s.gold} Altın</div>
+            <div class="pill" style="background:#FEF08A; font-size:15px;">🪙 ${s.gold} Altın ${totalInterest > 0 ? `<span style="color:#b45309;">(+${totalInterest} Faiz)</span>` : ''}</div>
             <div class="pill">Takım: ${s.squad.length} / ${maxCap}</div>
             <div class="pill">Yadigar: ${s.relics.length}</div>
           </div>
@@ -347,6 +357,9 @@ export class GameHud {
             <button class="btn btn-sky" id="btn-reroll" ${s.freeRerolls > 0 || s.gold >= s.rerollCost ? '' : 'disabled'}>
               🎲 Yenile (${s.freeRerolls > 0 ? 'ÜCRETSİZ!' : `${s.rerollCost} Altın`})
             </button>
+            <button class="btn btn-coral" id="btn-heal" ${canHeal ? '' : 'disabled'}>
+              🔥 İyileştir (${s.healCost} Altın)
+            </button>
           </div>
           <div class="next-wave-preview">
             Sıradaki: <strong style="color:#FFE066;">${nextWave.previewTitle}</strong> — ${nextWave.previewHint}
@@ -416,6 +429,13 @@ export class GameHud {
 
     this.root.querySelector<HTMLButtonElement>('#btn-reroll')!.onclick = () => {
       if (rerollShop(s)) {
+        this.cb.onBuy?.();
+        this.render(true);
+      }
+    };
+
+    this.root.querySelector<HTMLButtonElement>('#btn-heal')!.onclick = () => {
+      if (healSquadInShop(s)) {
         this.cb.onBuy?.();
         this.render(true);
       }

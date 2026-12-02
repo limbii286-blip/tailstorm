@@ -11,11 +11,11 @@ export const ARENA = {
   radius: 26,
 } as const;
 
-export const BASE_SPEED = 205;
-export const TURN_SPEED = 3.9; // rad/s
-export const DASH_MULTIPLIER = 1.95;
-export const DASH_DURATION = 0.28;
-export const DASH_COOLDOWN = 2.6;
+export const BASE_SPEED = 158;
+export const TURN_SPEED = 3.55; // rad/s
+export const DASH_MULTIPLIER = 2.05;
+export const DASH_DURATION = 0.24;
+export const DASH_COOLDOWN = 3.1;
 export const SEGMENT_SPACING = 34;
 export const TRAIL_SAMPLE_STEP = 3;
 

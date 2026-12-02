@@ -42,6 +42,77 @@ export function drawCircleOutline(
   }
 }
 
+/**
+ * Draws a plump cel-shaded circle with bottom crescent shadow, glossy top-left highlight,
+ * and crisp ink outline.
+ */
+export function drawCelCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  lineWidth = 2.6,
+  stroke = INK_COLOR,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  // Clip interior for cel shading
+  ctx.clip();
+
+  // Bottom-right soft crescent shadow
+  ctx.fillStyle = 'rgba(20, 12, 32, 0.2)';
+  ctx.beginPath();
+  ctx.arc(x + r * 0.22, y + r * 0.28, r * 0.96, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Re-stamp upper-left lit region
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x - r * 0.14, y - r * 0.16, r * 0.88, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glossy specular highlight
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.32, y - r * 0.34, r * 0.34, r * 0.18, -0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  if (lineWidth > 0) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+}
+
+export function drawGlowCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha = 0.28,
+): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createRadialGradient(x, y, r * 0.15, x, y, r);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawStar(
   ctx: CanvasRenderingContext2D,
   cx: number,

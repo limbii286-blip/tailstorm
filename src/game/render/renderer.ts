@@ -115,7 +115,20 @@ export function renderGame(
     drawEnemy(ctx, e, time);
   }
 
-  // 6. Hero Squad (drawn tail-to-head so Head stands on top)
+  // 6. Dash ghosts + Hero Squad (drawn tail-to-head so Head stands on top)
+  for (const g of state.dashGhosts) {
+    ctx.save();
+    ctx.globalAlpha = g.alpha;
+    drawHero(ctx, g.defId, {
+      x: g.x,
+      y: g.y,
+      angle: state.headAngle,
+      radius: 14,
+      showShadow: false,
+    });
+    ctx.restore();
+  }
+
   for (let i = aliveHeroes.length - 1; i >= 0; i--) {
     const h = aliveHeroes[i];
     const isHead = i === 0;
@@ -126,6 +139,7 @@ export function renderGame(
       radius: isHead ? 18 : 15,
       tier: h.tier,
       animPhase: h.animPhase,
+      attackAnim: h.attackAnimTimer,
       flash: h.flashTimer > 0,
       isHead,
       hasShield: h.hasShield,
@@ -153,9 +167,24 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 7. Friendly projectiles
+  // 7. Friendly projectiles (with motion trails)
   for (const p of state.projectiles) {
     if (!p.fromPlayer) continue;
+    if (p.trail && p.trail.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let t = 0; t < p.trail.length - 1; t++) {
+        const alpha = (1 - t / p.trail.length) * 0.45;
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = Math.max(2, p.radius * (1 - t / p.trail.length));
+        ctx.beginPath();
+        ctx.moveTo(p.trail[t].x, p.trail[t].y);
+        ctx.lineTo(p.trail[t + 1].x, p.trail[t + 1].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(p.x, p.y);
     if (p.kind === 'boomerang') {
@@ -302,7 +331,20 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 11. Wave / Boss / Clear Banners
+  // 11. Wave / Boss / Clear / Combo Banners
+  if (state.combo >= 5 && state.phase === 'wave') {
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.font = '700 20px Fredoka, sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = INK_COLOR;
+    const comboText = `🔥 x${state.combo} KOMBO!`;
+    ctx.strokeText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
+    ctx.fillStyle = '#FFE066';
+    ctx.fillText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
+    ctx.restore();
+  }
+
   if (state.waveBannerTimer > 0 && state.phase === 'wave') {
     const alpha = Math.min(1, state.waveBannerTimer * 1.5);
     ctx.save();

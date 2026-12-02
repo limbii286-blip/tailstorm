@@ -15,11 +15,12 @@ const HANDCRAFTED_WAVES: WaveDef[] = [
     isBossWave: false,
     previewTitle: 'Çayır Isınması',
     previewHint: 'Zıplayan Huysuz Balçıklar — yönlendir ve altınları topla!',
-    hpScale: 0.85,
-    speedScale: 0.9,
+    hpScale: 0.95,
+    speedScale: 0.96,
+    eliteChance: 0,
     groups: [
-      { delay: 0.4, kind: 'slime_hopper', count: 5, formation: 'ring' },
-      { delay: 4.0, kind: 'slime_hopper', count: 5, formation: 'edges' },
+      { delay: 0.35, kind: 'slime_hopper', count: 6, formation: 'ring' },
+      { delay: 3.4, kind: 'slime_hopper', count: 6, formation: 'edges' },
     ],
   },
   {
@@ -28,26 +29,28 @@ const HANDCRAFTED_WAVES: WaveDef[] = [
     isBossWave: false,
     previewTitle: 'Spor Sürüklenmesi',
     previewHint: 'Spor Balonları katılıyor ve etrafa mermi saçıyor.',
-    hpScale: 0.95,
-    speedScale: 0.95,
+    hpScale: 1.05,
+    speedScale: 1.0,
+    eliteChance: 0,
     groups: [
-      { delay: 0.3, kind: 'slime_hopper', count: 6, formation: 'ring' },
-      { delay: 3.5, kind: 'spore_puffer', count: 3, formation: 'edges' },
-      { delay: 6.5, kind: 'slime_hopper', count: 5, formation: 'cluster' },
+      { delay: 0.3, kind: 'slime_hopper', count: 7, formation: 'ring' },
+      { delay: 2.8, kind: 'spore_puffer', count: 4, formation: 'edges' },
+      { delay: 5.8, kind: 'slime_hopper', count: 6, formation: 'cluster' },
     ],
   },
   {
     wave: 3,
     biome: 'meadow',
     isBossWave: false,
-    previewTitle: 'Dalgalı Sürü',
-    previewHint: 'Birden fazla yönden gelen yoğun balçık grupları.',
-    hpScale: 1.05,
-    speedScale: 1.0,
+    previewTitle: 'Taçlı Elitler & Sürü',
+    previewHint: 'Elit düşmanlar ortaya çıkıyor — birden fazla yönden kuşatma!',
+    hpScale: 1.15,
+    speedScale: 1.04,
+    eliteChance: 0.14,
     groups: [
-      { delay: 0.3, kind: 'slime_hopper', count: 7, formation: 'edges' },
-      { delay: 2.5, kind: 'spore_puffer', count: 4, formation: 'ring' },
-      { delay: 6.0, kind: 'slime_hopper', count: 7, formation: 'cluster' },
+      { delay: 0.3, kind: 'slime_hopper', count: 8, formation: 'edges' },
+      { delay: 2.2, kind: 'spore_puffer', count: 5, formation: 'ring' },
+      { delay: 5.2, kind: 'slime_hopper', count: 8, formation: 'cluster' },
     ],
   },
   {
@@ -56,13 +59,14 @@ const HANDCRAFTED_WAVES: WaveDef[] = [
     isBossWave: false,
     previewTitle: 'Boynuzlu Hücum',
     previewHint: 'Boynuzlu Böceklere dikkat — kırmızı nişan çizgilerinden atıl!',
-    hpScale: 1.15,
-    speedScale: 1.02,
+    hpScale: 1.25,
+    speedScale: 1.06,
+    eliteChance: 0.14,
     groups: [
-      { delay: 0.3, kind: 'slime_hopper', count: 7, formation: 'ring' },
-      { delay: 2.2, kind: 'bramble_charger', count: 3, formation: 'edges' },
-      { delay: 5.5, kind: 'spore_puffer', count: 4, formation: 'edges' },
-      { delay: 8.0, kind: 'bramble_charger', count: 2, formation: 'edges' },
+      { delay: 0.3, kind: 'slime_hopper', count: 8, formation: 'ring' },
+      { delay: 2.0, kind: 'bramble_charger', count: 4, formation: 'edges' },
+      { delay: 4.8, kind: 'spore_puffer', count: 5, formation: 'edges' },
+      { delay: 7.2, kind: 'bramble_charger', count: 3, formation: 'edges' },
     ],
   },
   {
@@ -74,6 +78,7 @@ const HANDCRAFTED_WAVES: WaveDef[] = [
     previewHint: 'Dev sıçrama darbelerinden ve spor halkalarından kaç!',
     hpScale: 1.0,
     speedScale: 1.0,
+    eliteChance: 0.14,
     groups: [
       { delay: 0.4, kind: 'boss_slimeshroom', count: 1, formation: 'ring' },
       { delay: 2.0, kind: 'slime_hopper', count: 4, formation: 'edges' },
@@ -311,7 +316,10 @@ const BOSS_ROTATION: EnemyKind[] = [
 
 export function getWaveDef(wave: number): WaveDef {
   if (wave <= HANDCRAFTED_WAVES.length) {
-    return HANDCRAFTED_WAVES[wave - 1];
+    const def = HANDCRAFTED_WAVES[wave - 1];
+    if (def.eliteChance !== undefined) return def;
+    const autoElite = wave <= 5 ? 0.14 : wave <= 10 ? 0.22 : wave <= 15 ? 0.28 : 0.34;
+    return { ...def, eliteChance: autoElite };
   }
 
   const extra = wave - 20;
@@ -330,8 +338,9 @@ export function getWaveDef(wave: number): WaveDef {
       bossKind,
       previewTitle: `SONSUZ BOSS (Dalga ${wave})`,
       previewHint: 'Güçlendirilmiş boss + amansız elit muhafızlar!',
-      hpScale: 1 + extra * 0.14,
-      speedScale: Math.min(1.3, 1.0 + extra * 0.01),
+      hpScale: 1 + extra * 0.18,
+      speedScale: Math.min(1.35, 1.05 + extra * 0.012),
+      eliteChance: 0.36,
       groups: [
         { delay: 0.4, kind: bossKind, count: 1, formation: 'ring' },
         { delay: 3.0, kind: 'void_weaver', count: 3 + Math.floor(extra / 5), formation: 'edges' },
@@ -348,6 +357,7 @@ export function getWaveDef(wave: number): WaveDef {
     previewHint: 'Giderek büyüyen kozmik sürüler — takımını sınırına kadar zorla!',
     hpScale,
     speedScale,
+    eliteChance: Math.min(0.45, 0.34 + extra * 0.01),
     groups: [
       { delay: 0.3, kind: 'void_weaver', count: 4 + Math.floor(extra / 3), formation: 'ring' },
       { delay: 2.4, kind: 'shield_crab', count: 4 + Math.floor(extra / 3), formation: 'edges' },

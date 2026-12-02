@@ -57,6 +57,7 @@ export interface HeroInstance {
   maxHp: number;
   alive: boolean;
   attackCooldown: number;
+  attackAnimTimer: number;
   animPhase: number;
   flashTimer: number;
   shieldTimer: number;
@@ -158,6 +159,8 @@ export interface EnemyInstance {
   targetY: number;
   ribbonCooldown: number;
   phase2: boolean;
+  isElite?: boolean;
+  enraged?: boolean;
   segments?: WormSegment[]; // For Pyroclast Worm boss
   trail?: { x: number; y: number }[];
 }
@@ -196,6 +199,7 @@ export interface Projectile {
   applyBurn?: boolean;
   leaveFirePool?: boolean;
   homing?: boolean;
+  trail?: { x: number; y: number }[];
 }
 
 export interface HazardZone {
@@ -299,6 +303,7 @@ export interface WaveDef {
   groups: WaveSpawnGroup[];
   hpScale: number;
   speedScale: number;
+  eliteChance?: number;
 }
 
 export interface TrailPoint {
@@ -329,6 +334,8 @@ export interface RunState {
   gold: number;
   rerollCost: number;
   freeRerolls: number;
+  healCost: number;
+  healedThisShop: boolean;
   controlMode: ControlMode;
 
   squad: HeroInstance[];
@@ -365,6 +372,9 @@ export interface RunState {
   hitstopTimer: number;
   coinCombo: number;
   coinComboTimer: number;
+  combo: number;
+  comboTimer: number;
+  dashGhosts: { x: number; y: number; defId: string; alpha: number }[];
 
   stats: RunStats;
   tutorial: TutorialProgress;
@@ -378,6 +388,7 @@ export interface InputState {
   mouseX: number;
   mouseY: number;
   mouseActive: boolean;
+  touchActive?: boolean;
 }
 
 export interface PersistentData {
