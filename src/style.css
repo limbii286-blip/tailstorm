@@ -82,6 +82,7 @@ body {
   justify-content: center;
   gap: 6px;
   font-size: 15px;
+  white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
@@ -439,8 +440,10 @@ body {
 .shop-right {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .hero-shop-grid {

@@ -3,7 +3,7 @@ import type { EnemyDef, EnemyKind } from '../types';
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   slime_hopper: {
     kind: 'slime_hopper',
-    name: 'Grumpy Slime',
+    name: 'Huysuz Balçık',
     isBoss: false,
     radius: 15,
     baseHp: 32,
@@ -16,7 +16,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   spore_puffer: {
     kind: 'spore_puffer',
-    name: 'Spore Puffer',
+    name: 'Spor Balonu',
     isBoss: false,
     radius: 17,
     baseHp: 46,
@@ -29,7 +29,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   bramble_charger: {
     kind: 'bramble_charger',
-    name: 'Horned Beetle',
+    name: 'Boynuzlu Böcek',
     isBoss: false,
     radius: 18,
     baseHp: 68,
@@ -42,7 +42,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   splitter_slime: {
     kind: 'splitter_slime',
-    name: 'Bubble Jelly',
+    name: 'Köpük Jöle',
     isBoss: false,
     radius: 21,
     baseHp: 82,
@@ -55,7 +55,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   hex_turret: {
     kind: 'hex_turret',
-    name: 'Hex Totem',
+    name: 'Tılsım Totemi',
     isBoss: false,
     radius: 18,
     baseHp: 74,
@@ -68,7 +68,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   shield_crab: {
     kind: 'shield_crab',
-    name: 'Coral Bruiser',
+    name: 'Mercan Yengeci',
     isBoss: false,
     radius: 21,
     baseHp: 135,
@@ -81,7 +81,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   boomling: {
     kind: 'boomling',
-    name: 'Spark Imp',
+    name: 'Kıvılcım Cini',
     isBoss: false,
     radius: 14,
     baseHp: 44,
@@ -94,7 +94,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   void_weaver: {
     kind: 'void_weaver',
-    name: 'Star Weaver',
+    name: 'Yıldız Dokuyucu',
     isBoss: false,
     radius: 19,
     baseHp: 105,
@@ -107,7 +107,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   boss_slimeshroom: {
     kind: 'boss_slimeshroom',
-    name: 'King Slimeshroom',
+    name: 'Kral Mantarbalçık',
     isBoss: true,
     radius: 42,
     baseHp: 780,
@@ -120,7 +120,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   boss_snapclaw: {
     kind: 'boss_snapclaw',
-    name: 'Captain Snapclaw',
+    name: 'Kaptan Kıskaç',
     isBoss: true,
     radius: 44,
     baseHp: 1550,
@@ -133,7 +133,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   boss_pyroclast: {
     kind: 'boss_pyroclast',
-    name: 'Pyroclast Worm',
+    name: 'Lav Solucanı',
     isBoss: true,
     radius: 32,
     baseHp: 2500,
@@ -146,7 +146,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   boss_nyxara: {
     kind: 'boss_nyxara',
-    name: 'Astral Empress Nyxara',
+    name: 'Yıldız İmparatoriçesi Nyxara',
     isBoss: true,
     radius: 46,
     baseHp: 3900,

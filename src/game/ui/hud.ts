@@ -124,8 +124,8 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="title-overlay">
         <h1 class="title-logo">TAILSTORM</h1>
-        <p class="title-sub">Guide your snake-squad, merge heroes &amp; unleash wild synergies!</p>
-        <div class="pill">🏆 Best Wave: ${p.bestWave} &nbsp;•&nbsp; ⭐ Best Score: ${p.bestScore}</div>
+        <p class="title-sub">Yılan-takımını yönlendir, kahramanları birleştir ve çılgın sinerjiler oluştur!</p>
+        <div class="pill">🏆 En İyi Dalga: ${p.bestWave} &nbsp;•&nbsp; ⭐ En İyi Skor: ${p.bestScore}</div>
         <div class="starter-grid">
           ${STARTER_SQUADS.map(
             (sq) => `
@@ -140,9 +140,9 @@ export class GameHud {
           `,
           ).join('')}
         </div>
-        <button class="btn btn-primary" id="btn-play" style="font-size:22px; padding:12px 40px;">▶ PLAY</button>
+        <button class="btn btn-primary" id="btn-play" style="font-size:22px; padding:12px 40px;">▶ OYNA</button>
         <div class="pill" style="font-size:12px;">
-          Steer: A/D or ◀/▶ (or press M for Mouse) &nbsp;•&nbsp; Dash: Space / Shift &nbsp;•&nbsp; Pause: Esc
+          Yön: A/D veya ◀/▶ (Fare için M) &nbsp;•&nbsp; Atılma: Boşluk / Shift &nbsp;•&nbsp; Duraklat: Esc
         </div>
       </div>
     `;
@@ -173,14 +173,14 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="hud-top">
         <div class="hud-group">
-          <div class="pill">Wave ${s.wave}${s.endless ? ' ∞' : '/20'} • ${biomeName}</div>
-          <div class="pill" style="background:#FEF08A;">🪙 ${s.gold}g</div>
+          <div class="pill">Dalga ${s.wave}${s.endless ? ' ∞' : '/20'} • ${biomeName}</div>
+          <div class="pill" style="background:#FEF08A;">🪙 ${s.gold} Altın</div>
           <div class="pill">⭐ ${s.score}</div>
         </div>
         ${
           boss
             ? `<div class="boss-bar-wrap">
-                <div class="boss-bar-title">👑 ${boss.name} (${Math.max(0, Math.ceil(boss.hp))} HP)</div>
+                <div class="boss-bar-title">👑 ${boss.name} (${Math.max(0, Math.ceil(boss.hp))} Can)</div>
                 <div class="boss-bar-track"><div class="boss-bar-fill" style="width:${Math.max(0, (boss.hp / boss.maxHp) * 100)}%"></div></div>
                </div>`
             : ''
@@ -192,7 +192,7 @@ export class GameHud {
               return `<div class="pill" style="background:${def.bgColor};">${def.icon} ${def.name} (${syn.tier})</div>`;
             })
             .join('')}
-          <button class="btn btn-sm" id="btn-mode">${s.controlMode === 'keys' ? '⌨️ Keys' : '🖱️ Mouse'}</button>
+          <button class="btn btn-sm" id="btn-mode">${s.controlMode === 'keys' ? '⌨️ Klavye' : '🖱️ Fare'}</button>
           <button class="btn btn-sm" id="btn-sfx">${p.sfxEnabled ? '🔊' : '🔇'}</button>
           <button class="btn btn-sm" id="btn-music">${p.musicEnabled ? '🎵' : '🎶'}</button>
           <button class="btn btn-sm" id="btn-pause">⏸</button>
@@ -211,7 +211,7 @@ export class GameHud {
             .join('')}
         </div>
         <div class="dash-meter">
-          <span>DASH [Space]</span>
+          <span>ATILMA [Boşluk]</span>
           <div class="dash-track"><div class="dash-fill" style="width:${s.dashCooldown <= 0 ? 100 : 0}%"></div></div>
         </div>
       </div>
@@ -246,11 +246,11 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="shop-overlay">
         <div class="shop-header">
-          <h2 class="shop-title">⛺ Camp Shop — Wave ${s.wave} Cleared!</h2>
+          <h2 class="shop-title">⛺ Kamp Dükkanı — ${s.wave}. Dalga Geçildi!</h2>
           <div class="hud-group">
-            <div class="pill" style="background:#FEF08A; font-size:15px;">🪙 ${s.gold} Gold</div>
-            <div class="pill">Squad: ${s.squad.length} / ${maxCap}</div>
-            <div class="pill">Relics: ${s.relics.length}</div>
+            <div class="pill" style="background:#FEF08A; font-size:15px;">🪙 ${s.gold} Altın</div>
+            <div class="pill">Takım: ${s.squad.length} / ${maxCap}</div>
+            <div class="pill">Yadigar: ${s.relics.length}</div>
           </div>
         </div>
 
@@ -262,11 +262,11 @@ export class GameHud {
               return `<div class="squad-slot-card">
                 <canvas width="42" height="42" data-hero="${h.defId}" data-tier="${h.tier}"></canvas>
                 <div style="font-weight:800; font-size:12px;">${idx === 0 ? '👑 ' : ''}${def.name} ${'★'.repeat(h.tier)}</div>
-                <div style="font-size:11px; color:#16a34a; font-weight:800;">${h.hp}/${h.maxHp} HP</div>
+                <div style="font-size:11px; color:#16a34a; font-weight:800;">${h.hp}/${h.maxHp} Can</div>
                 <div class="squad-slot-actions">
                   <button class="btn btn-sm" data-move-left="${idx}" ${idx === 0 ? 'disabled' : ''}>◀</button>
                   <button class="btn btn-sm" data-move-right="${idx}" ${idx === s.squad.length - 1 ? 'disabled' : ''}>▶</button>
-                  <button class="btn btn-sm btn-coral" data-sell="${idx}" ${s.squad.length <= 1 ? 'disabled' : ''} title="Sell for ${refund}g">+${refund}g</button>
+                  <button class="btn btn-sm btn-coral" data-sell="${idx}" ${s.squad.length <= 1 ? 'disabled' : ''} title="Sat (+${refund} Altın)">+${refund}🪙</button>
                 </div>
               </div>`;
             })
@@ -275,7 +275,7 @@ export class GameHud {
 
         <div class="shop-main">
           <div class="synergy-panel">
-            <div style="font-family:Fredoka,sans-serif; font-size:15px; font-weight:700;">Synergies (Unique)</div>
+            <div style="font-family:Fredoka,sans-serif; font-size:15px; font-weight:700;">Sinerjiler (Farklı)</div>
             ${synergies
               .map((syn) => {
                 const def = SYNERGIES[syn.id];
@@ -297,14 +297,14 @@ export class GameHud {
               ${s.shopSlots
                 .map((slot, idx) => {
                   if (!slot.heroId || slot.sold) {
-                    return `<div class="shop-card sold"><div style="margin:auto; font-weight:800;">SOLD</div></div>`;
+                    return `<div class="shop-card sold"><div style="margin:auto; font-weight:800;">SATILDI</div></div>`;
                   }
                   const def = getHeroDef(slot.heroId);
                   const affordable = canBuyHero(s, idx);
                   const willMerge = wouldMergeOnBuy(s.squad, slot.heroId);
                   const ownedT1 = s.squad.filter((h) => h.defId === slot.heroId && h.tier === 1).length;
                   return `<div class="shop-card">
-                    ${willMerge ? '<div class="merge-badge">MERGE!</div>' : ownedT1 === 1 ? '<div class="merge-badge" style="background:#E0F2FE;">1/3</div>' : ''}
+                    ${willMerge ? '<div class="merge-badge">BİRLEŞTİR!</div>' : ownedT1 === 1 ? '<div class="merge-badge" style="background:#E0F2FE;">1/3</div>' : ''}
                     <canvas width="52" height="52" data-hero="${def.id}"></canvas>
                     <div style="font-family:Fredoka,sans-serif; font-size:16px; font-weight:700;">${def.name}</div>
                     <div class="trait-pills">
@@ -314,7 +314,7 @@ export class GameHud {
                     </div>
                     <div style="font-size:11.5px; color:#374151; font-weight:700; line-height:1.25; flex:1;">${def.abilitySummary}</div>
                     <div style="display:flex; gap:6px; width:100%;">
-                      <button class="btn btn-sm btn-primary" style="flex:1;" data-buy-hero="${idx}" ${affordable ? '' : 'disabled'}>🪙 ${def.cost}g</button>
+                      <button class="btn btn-sm btn-primary" style="flex:1;" data-buy-hero="${idx}" ${affordable ? '' : 'disabled'}>🪙 ${def.cost} Altın</button>
                       <button class="btn btn-sm" data-lock-hero="${idx}">${slot.locked ? '🔒' : '🔓'}</button>
                     </div>
                   </div>`;
@@ -326,7 +326,7 @@ export class GameHud {
               ${s.relicShopSlots
                 .map((slot, idx) => {
                   if (!slot.relicId || slot.sold) {
-                    return `<div class="relic-card" style="opacity:0.4;"><span>Relic Acquired</span></div>`;
+                    return `<div class="relic-card" style="opacity:0.4;"><span>Yadigar Alındı</span></div>`;
                   }
                   const r = getRelicDef(slot.relicId);
                   return `<div class="relic-card">
@@ -334,7 +334,7 @@ export class GameHud {
                       <div style="font-weight:800; font-size:14px;">${r.icon} ${r.name}</div>
                       <div style="font-size:11.5px; color:#4b5563; font-weight:700;">${r.description}</div>
                     </div>
-                    <button class="btn btn-sm btn-primary" data-buy-relic="${idx}" ${s.gold >= r.cost ? '' : 'disabled'}>🪙 ${r.cost}g</button>
+                    <button class="btn btn-sm btn-primary" data-buy-relic="${idx}" ${s.gold >= r.cost ? '' : 'disabled'}>🪙 ${r.cost} Altın</button>
                   </div>`;
                 })
                 .join('')}
@@ -345,14 +345,14 @@ export class GameHud {
         <div class="shop-footer">
           <div class="hud-group">
             <button class="btn btn-sky" id="btn-reroll" ${s.freeRerolls > 0 || s.gold >= s.rerollCost ? '' : 'disabled'}>
-              🎲 Reroll (${s.freeRerolls > 0 ? 'FREE!' : `${s.rerollCost}g`})
+              🎲 Yenile (${s.freeRerolls > 0 ? 'ÜCRETSİZ!' : `${s.rerollCost} Altın`})
             </button>
           </div>
           <div class="next-wave-preview">
-            Next: <strong style="color:#FFE066;">${nextWave.previewTitle}</strong> — ${nextWave.previewHint}
+            Sıradaki: <strong style="color:#FFE066;">${nextWave.previewTitle}</strong> — ${nextWave.previewHint}
           </div>
           <button class="btn btn-green" id="btn-next-wave" style="font-size:18px; padding:10px 26px;">
-            NEXT WAVE →
+            SONRAKİ DALGA →
           </button>
         </div>
       </div>
@@ -431,7 +431,7 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card">
-          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:28px;">🎁 Boss Treasure — Pick 1 Relic!</h2>
+          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:28px;">🎁 Boss Hazinesi — 1 Yadigar Seç!</h2>
           <div class="draft-grid">
             ${s.relicDraftOptions
               .map((id) => {
@@ -462,11 +462,11 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card" style="max-width:420px;">
-          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:30px;">⏸ Paused</h2>
+          <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:30px;">⏸ Duraklatıldı</h2>
           <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
-            <button class="btn btn-primary" id="btn-resume">▶ Resume</button>
-            <button class="btn" id="btn-toggle-ctrl">Control: ${s.controlMode === 'keys' ? '⌨️ Keyboard (A/D)' : '🖱️ Mouse Follow'}</button>
-            <button class="btn btn-coral" id="btn-quit">🏠 Return to Title</button>
+            <button class="btn btn-primary" id="btn-resume">▶ Devam Et</button>
+            <button class="btn" id="btn-toggle-ctrl">Kontrol: ${s.controlMode === 'keys' ? '⌨️ Klavye (A/D)' : '🖱️ Fare Takibi'}</button>
+            <button class="btn btn-coral" id="btn-quit">🏠 Ana Menü</button>
           </div>
         </div>
       </div>
@@ -494,26 +494,26 @@ export class GameHud {
       <div class="modal-backdrop">
         <div class="modal-card">
           <h2 style="font-family:Fredoka,sans-serif; margin:0; font-size:34px; color:${victory ? '#16a34a' : '#e11d48'};">
-            ${victory ? '👑 VICTORY! Citadel Cleared!' : `💥 Defeated on Wave ${s.wave}`}
+            ${victory ? '👑 ZAFER! Hisar Kurtarıldı!' : `💥 ${s.wave}. Dalgada Yenildin`}
           </h2>
           ${
             mvpDef
               ? `<div class="pill" style="background:#FEF9C3;">
                   <canvas width="36" height="36" data-hero="${mvpDef.id}" data-tier="${mvp.tier}"></canvas>
-                  MVP: ${mvpDef.name} (${mvp.totalDamage} dmg)
+                  YILDIZ: ${mvpDef.name} (${mvp.totalDamage} hasar)
                  </div>`
               : ''
           }
           <div class="stats-grid">
-            <div class="stat-box"><div class="stat-val">${s.wave}</div><div class="stat-lbl">WAVE</div></div>
-            <div class="stat-box"><div class="stat-val">${s.score}</div><div class="stat-lbl">SCORE</div></div>
-            <div class="stat-box"><div class="stat-val">${s.stats.enemiesDefeated}</div><div class="stat-lbl">DEFEATED</div></div>
-            <div class="stat-box"><div class="stat-val">${s.stats.mergesCompleted}</div><div class="stat-lbl">MERGES</div></div>
+            <div class="stat-box"><div class="stat-val">${s.wave}</div><div class="stat-lbl">DALGA</div></div>
+            <div class="stat-box"><div class="stat-val">${s.score}</div><div class="stat-lbl">SKOR</div></div>
+            <div class="stat-box"><div class="stat-val">${s.stats.enemiesDefeated}</div><div class="stat-lbl">YENİLEN</div></div>
+            <div class="stat-box"><div class="stat-val">${s.stats.mergesCompleted}</div><div class="stat-lbl">BİRLEŞME</div></div>
           </div>
           <div style="display:flex; gap:12px;">
-            ${victory ? '<button class="btn btn-sky" id="btn-endless">∞ Continue Endless</button>' : ''}
-            <button class="btn btn-primary" id="btn-restart">↻ Play Again</button>
-            <button class="btn" id="btn-title">🏠 Title</button>
+            ${victory ? '<button class="btn btn-sky" id="btn-endless">∞ Sonsuz Moda Devam</button>' : ''}
+            <button class="btn btn-primary" id="btn-restart">↻ Tekrar Oyna</button>
+            <button class="btn" id="btn-title">🏠 Ana Menü</button>
           </div>
         </div>
       </div>

@@ -109,8 +109,8 @@ export function drawArena(
     ctx.textAlign = 'center';
     const steerLabel =
       state.controlMode === 'mouse'
-        ? 'MOVE MOUSE to Steer  •  CLICK / SPACE to Dash'
-        : 'A / D or ◀ / ▶ to Steer  •  SPACE to Dash  •  M for Mouse';
+        ? 'Yön: FARE  •  Atılma: TIKLA / BOŞLUK'
+        : 'Yön: A / D veya ◀ / ▶  •  Atılma: BOŞLUK  •  Fare: M';
     ctx.fillText(steerLabel, ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h - 28);
     ctx.restore();
   }

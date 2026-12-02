@@ -437,7 +437,7 @@ export function damageHero(
     hero.hasShield = false;
     hero.shieldTimer = 8;
     spawnRingParticle(state, hero.x, hero.y, '#60A5FA', 32, 0.25);
-    spawnFloatingText(state, hero.x, hero.y - 16, 'BLOCKED!', '#60A5FA', 0.95);
+    spawnFloatingText(state, hero.x, hero.y - 16, 'ENGELLENDİ!', '#60A5FA', 0.95);
     return;
   }
 
@@ -453,7 +453,7 @@ export function damageHero(
     hero.hp = 0;
     hero.alive = false;
     spawnParticles(state, hero.x, hero.y, '#FFFFFF', 16, 130, 5, 0.45);
-    spawnFloatingText(state, hero.x, hero.y - 24, 'K.O.!', '#FF4D6D', 1.25);
+    spawnFloatingText(state, hero.x, hero.y - 24, 'DÜŞTÜ!', '#FF4D6D', 1.25);
   }
 }
 
@@ -1468,7 +1468,7 @@ function updateEnemyBehavior(
       if (!e.phase2 && e.hp < e.maxHp * 0.5) {
         e.phase2 = true;
         spawnRingParticle(state, e.x, e.y, '#C084FC', 120, 0.45);
-        spawnFloatingText(state, e.x, e.y - 45, 'PHASE 2!', '#FDE047', 1.45);
+        spawnFloatingText(state, e.x, e.y - 45, '2. AŞAMA!', '#FDE047', 1.45);
       }
 
       // Hover gracefully near center-ish while drifting toward player
@@ -1816,7 +1816,7 @@ export function updatePickups(
         state.coinCombo = Math.min(7, state.coinCombo + 1);
         state.coinComboTimer = 1.1;
         callbacks?.onCoin?.(state.coinCombo);
-        spawnFloatingText(state, head.x, head.y - 16, `+${p.value}g`, '#FFE066', 0.95);
+        spawnFloatingText(state, head.x, head.y - 16, `+${p.value} Altın`, '#FFE066', 0.95);
       } else if (p.kind === 'heart') {
         const wounded = state.squad
           .filter((h) => h.alive && h.hp < h.maxHp)
@@ -1825,11 +1825,11 @@ export function updatePickups(
         const heal = Math.max(12, Math.round(target.maxHp * 0.22));
         target.hp = Math.min(target.maxHp, target.hp + heal);
         callbacks?.onHeal?.();
-        spawnFloatingText(state, target.x, target.y - 18, `+${heal} HP`, '#4ADE80', 1.0);
+        spawnFloatingText(state, target.x, target.y - 18, `+${heal} Can`, '#4ADE80', 1.0);
       } else if (p.kind === 'star') {
         state.frenzyTimer = Math.max(state.frenzyTimer, 5.0);
         callbacks?.onHeal?.();
-        spawnFloatingText(state, head.x, head.y - 22, 'FRENZY!', '#FDE047', 1.2);
+        spawnFloatingText(state, head.x, head.y - 22, 'COŞKU!', '#FDE047', 1.2);
       }
       state.pickups.splice(i, 1);
     }

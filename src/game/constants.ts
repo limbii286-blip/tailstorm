@@ -51,7 +51,7 @@ export interface BiomePalette {
 export const BIOMES: Record<BiomeId, BiomePalette> = {
   meadow: {
     id: 'meadow',
-    name: 'Sunburst Meadow',
+    name: 'Güneşli Çayır',
     outerBg: '#5CB85C',
     outerAccent: '#489E48',
     fenceOuter: '#8B5A2B',
@@ -63,7 +63,7 @@ export const BIOMES: Record<BiomeId, BiomePalette> = {
   },
   cove: {
     id: 'cove',
-    name: 'Coral Cove',
+    name: 'Mercan Koyu',
     outerBg: '#2B9EB3',
     outerAccent: '#1E7E91',
     fenceOuter: '#7A6352',
@@ -75,7 +75,7 @@ export const BIOMES: Record<BiomeId, BiomePalette> = {
   },
   canyon: {
     id: 'canyon',
-    name: 'Amber Canyon',
+    name: 'Kehribar Kanyonu',
     outerBg: '#C86D44',
     outerAccent: '#A6522E',
     fenceOuter: '#5E3A2E',
@@ -87,7 +87,7 @@ export const BIOMES: Record<BiomeId, BiomePalette> = {
   },
   citadel: {
     id: 'citadel',
-    name: 'Starlight Citadel',
+    name: 'Yıldız Hisarı',
     outerBg: '#3D3166',
     outerAccent: '#2B224C',
     fenceOuter: '#4C3D7A',

@@ -311,7 +311,7 @@ export function renderGame(
     ctx.font = '700 36px Fredoka, sans-serif';
     ctx.lineWidth = 6;
     ctx.strokeStyle = INK_COLOR;
-    const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `WAVE ${state.wave}`;
+    const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `DALGA ${state.wave}`;
     ctx.strokeText(label, CANVAS_W / 2, ARENA.y + 82);
     ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF6B6B' : '#FFE066';
     ctx.fillText(label, CANVAS_W / 2, ARENA.y + 82);
@@ -324,9 +324,9 @@ export function renderGame(
     ctx.font = '700 42px Fredoka, sans-serif';
     ctx.lineWidth = 7;
     ctx.strokeStyle = INK_COLOR;
-    ctx.strokeText('WAVE CLEAR!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.strokeText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.fillStyle = '#4ADE80';
-    ctx.fillText('WAVE CLEAR!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.fillText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.restore();
   }
 
