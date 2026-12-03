@@ -56,6 +56,24 @@ export const SYNERGIES: Record<TraitId, SynergyDef> = {
     bonus2: '+%15 Hareket Hızı & -%20 Atılma Bekleme',
     bonus4: '+%30 Hareket Hızı & Atılma tüm kahramanlardan rüzgar bıçağı atar',
   },
+  shadow: {
+    id: 'shadow',
+    name: 'Gölge',
+    color: '#7C3AED',
+    bgColor: '#EDE9FE',
+    icon: '🌑',
+    bonus2: '+%20 Kritik Şansı (1.75× hasar)',
+    bonus4: '+%40 Kritik Şansı (2.2× hasar) & kritik vuruş zırh kırar',
+  },
+  summoner: {
+    id: 'summoner',
+    name: 'Çağırıcı',
+    color: '#0D9488',
+    bgColor: '#CCFBF1',
+    icon: '⚙️',
+    bonus2: 'Minyon & taretler +%35 daha uzun yaşar ve +%30 hasar verir',
+    bonus4: 'Her çağrıda +1 ekstra minyon/taret & ölünce patlar',
+  },
 };
 
 export const TRAIT_ORDER: TraitId[] = [
@@ -65,6 +83,8 @@ export const TRAIT_ORDER: TraitId[] = [
   'blaze',
   'frost',
   'gale',
+  'shadow',
+  'summoner',
 ];
 
 /**
@@ -82,6 +102,8 @@ export function computeSynergies(squad: readonly HeroInstance[]): ActiveSynergy[
     blaze: 0,
     frost: 0,
     gale: 0,
+    shadow: 0,
+    summoner: 0,
   };
   for (const id of uniqueIds) {
     const def = getHeroDef(id);

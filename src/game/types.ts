@@ -1,4 +1,12 @@
-export type TraitId = 'vanguard' | 'ranger' | 'arcane' | 'blaze' | 'frost' | 'gale';
+export type TraitId =
+  | 'vanguard'
+  | 'ranger'
+  | 'arcane'
+  | 'blaze'
+  | 'frost'
+  | 'gale'
+  | 'shadow'
+  | 'summoner';
 
 export type BiomeId = 'meadow' | 'cove' | 'canyon' | 'citadel';
 
@@ -26,7 +34,13 @@ export type HeroAttackStyle =
   | 'storm_zone'
   | 'boomerang'
   | 'solar_flare'
-  | 'chain_lightning';
+  | 'chain_lightning'
+  | 'shadow_blink'
+  | 'phantom_scythe'
+  | 'shadow_volley'
+  | 'summon_puppet'
+  | 'summon_bees'
+  | 'summon_turret';
 
 export interface HeroDef {
   id: string;
@@ -92,12 +106,34 @@ export interface RelicDef {
   description: string;
 }
 
+export type AchievementId =
+  | 'first_blood'
+  | 'merge_master'
+  | 'boss_slayer_1'
+  | 'shadow_dancer'
+  | 'golden_legend'
+  | 'synergy_max'
+  | 'rich_tail'
+  | 'shop_tycoon'
+  | 'cove_conqueror'
+  | 'canyon_tamer'
+  | 'citadel_victor'
+  | 'storm_veteran';
+
+export interface AchievementDef {
+  id: AchievementId;
+  title: string;
+  description: string;
+  rewardText?: string;
+}
+
 export interface StarterSquadDef {
   id: string;
   name: string;
   tagline: string;
   heroIds: [string, string];
   accentColor: string;
+  unlockAchievement?: AchievementId;
 }
 
 export type EnemyKind =
@@ -162,6 +198,8 @@ export interface EnemyInstance {
   phase2: boolean;
   isElite?: boolean;
   enraged?: boolean;
+  auraKind?: 'healer' | 'haster' | 'shielder';
+  auraTimer?: number;
   segments?: WormSegment[]; // For Pyroclast Worm boss
   trail?: { x: number; y: number }[];
 }
@@ -336,6 +374,34 @@ export interface FloorDecal {
   maxLife: number;
 }
 
+export interface SummonInstance {
+  uid: number;
+  ownerHeroUid: number;
+  kind: 'puppet' | 'bee' | 'turret';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
+  attackCooldown: number;
+  explodeOnDeath: boolean;
+  color: string;
+}
+
+export interface ArenaSpot {
+  uid: number;
+  kind: 'wind_gust' | 'tide_spring' | 'lava_vent' | 'astral_amp';
+  x: number;
+  y: number;
+  radius: number;
+  cooldown: number;
+  maxCooldown: number;
+  activeTimer: number;
+}
+
 export interface CrossroadsOption {
   id: 'elite_rush' | 'heal_spring' | 'smuggler';
   title: string;
@@ -367,6 +433,7 @@ export interface RunState {
   dashCooldown: number;
   hasteTimer: number;
   frenzyTimer: number;
+  critBoostTimer: number;
   invulnTimer: number;
 
   relics: string[];
@@ -376,6 +443,8 @@ export interface RunState {
   crossroadsOptions: CrossroadsOption[];
 
   enemies: EnemyInstance[];
+  summons: SummonInstance[];
+  arenaSpots: ArenaSpot[];
   projectiles: Projectile[];
   zones: HazardZone[];
   pickups: Pickup[];
@@ -384,6 +453,7 @@ export interface RunState {
   lightningArcs: LightningArc[];
   decals: FloorDecal[];
   mergeToast: { text: string; tier: 2 | 3; ts: number } | null;
+  achievementToast: { title: string; subtitle: string; ts: number } | null;
 
   pendingGroups: WaveSpawnGroup[];
   waveElapsed: number;
@@ -421,7 +491,11 @@ export interface PersistentData {
   bestScore: number;
   totalRuns: number;
   victories: number;
+  totalEnemiesDefeated: number;
   maxUnlockedDifficulty: number;
+  achievements: string[];
+  discoveredHeroes: string[];
+  discoveredRelics: string[];
   sfxEnabled: boolean;
   musicEnabled: boolean;
   controlMode: ControlMode;

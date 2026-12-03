@@ -12,6 +12,8 @@ import { getWaveDef } from '../data/waves';
 import { angleDiff, clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
 import type {
   ActiveSynergy,
+  ArenaSpot,
+  BiomeId,
   EnemyInstance,
   EnemyKind,
   HeroInstance,
@@ -172,6 +174,13 @@ export function spawnEnemy(
     phase2: false,
   };
 
+  // Wave 4+ non-boss enemies have a chance to carry a Leader Aura
+  if (!def.isBoss && state.wave >= 4 && Math.random() < (isElite ? 0.35 : 0.12)) {
+    const auras = ['healer', 'haster', 'shielder'] as const;
+    enemy.auraKind = auras[Math.floor(Math.random() * auras.length)];
+    enemy.auraTimer = 1.6;
+  }
+
   if (kind === 'boss_pyroclast') {
     enemy.segments = [];
     for (let i = 0; i < 10; i++) {
@@ -314,17 +323,48 @@ export function damageEnemy(
 
   const frostTier = getSynergyTier(synergies, 'frost');
   const blazeTier = getSynergyTier(synergies, 'blaze');
+  const shadowTier = getSynergyTier(synergies, 'shadow');
 
   let dmg = rawAmount;
   let blockedByArmor = false;
-  // Shield Crab directional frontal armor!
-  if (enemy.kind === 'shield_crab' && options.incomingAngle !== undefined) {
+  let didCrit = Boolean(options.isCrit);
+
+  // Shadow synergy & Astral Amp crit roll
+  const critChance =
+    (shadowTier >= 4 ? 0.4 : shadowTier >= 2 ? 0.2 : 0) +
+    (state.critBoostTimer > 0 ? 0.3 : 0);
+  if (!didCrit && critChance > 0 && Math.random() < critChance) {
+    didCrit = true;
+    dmg *= shadowTier >= 4 ? 2.2 : 1.75;
+  }
+
+  // Shield Crab directional frontal armor (bypassed by Shadow-4 crits!)
+  if (
+    enemy.kind === 'shield_crab' &&
+    options.incomingAngle !== undefined &&
+    !(didCrit && shadowTier >= 4)
+  ) {
     const hitFromAngle = normalizeAngle(options.incomingAngle + Math.PI);
     if (Math.abs(angleDiff(enemy.angle, hitFromAngle)) < 1.1) {
       dmg *= 0.45;
       blockedByArmor = true;
     }
   }
+
+  // Nearby Shielder leader aura (-25% damage taken)
+  for (const ally of state.enemies) {
+    if (
+      ally.uid !== enemy.uid &&
+      ally.hp > 0 &&
+      ally.spawnDelay <= 0 &&
+      ally.auraKind === 'shielder' &&
+      distSq(enemy.x, enemy.y, ally.x, ally.y) <= 115 * 115
+    ) {
+      dmg *= 0.75;
+      break;
+    }
+  }
+
   if (enemy.chillTimer > 0) {
     if (frostTier >= 4) dmg *= 1.3;
     if (state.relics.includes('frostbite_core')) dmg *= 1.25;
@@ -367,11 +407,11 @@ export function damageEnemy(
     state,
     enemy.x,
     enemy.y - enemy.radius * 0.6,
-    blockedByArmor ? `ZIRH! ${finalDmg}` : options.isCrit ? `${finalDmg}!` : `${finalDmg}`,
-    blockedByArmor ? '#94A3B8' : options.isCrit ? '#FFE066' : '#FFFFFF',
-    options.isCrit ? 1.25 : blockedByArmor ? 0.85 : 0.95,
+    blockedByArmor ? `ZIRH! ${finalDmg}` : didCrit ? `KRİTİK ${finalDmg}!` : `${finalDmg}`,
+    blockedByArmor ? '#94A3B8' : didCrit ? '#FFD60A' : '#FFFFFF',
+    didCrit ? 1.25 : blockedByArmor ? 0.85 : 0.95,
   );
-  options.callbacks?.onHit?.(Boolean(options.isCrit));
+  options.callbacks?.onHit?.(didCrit);
 
   if (enemy.hp <= 0) {
     handleEnemyDeath(state, enemy, synergies, options.callbacks);
@@ -650,9 +690,13 @@ export function fireHeroAttack(
         ? findDensestEnemy(state, hero.x, hero.y, range)
         : findNearestEnemy(state, hero.x, hero.y, range);
 
-  // Mine-dropper and healer can act even when enemies are slightly farther
+  // Mine-dropper, healer, and summoners can act without a target in tight range
   const needsTarget =
-    def.attackStyle !== 'ember_mine' && def.attackStyle !== 'heal_spore';
+    def.attackStyle !== 'ember_mine' &&
+    def.attackStyle !== 'heal_spore' &&
+    def.attackStyle !== 'summon_puppet' &&
+    def.attackStyle !== 'summon_bees' &&
+    def.attackStyle !== 'summon_turret';
   if (needsTarget && !target) return false;
 
   const aimAngle = target
@@ -1052,6 +1096,133 @@ export function fireHeroAttack(
       }
       break;
     }
+
+    case 'shadow_blink': {
+      const count = hero.tier;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.18;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'arrow',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 510,
+          vy: Math.sin(ang) * 510,
+          radius: 7,
+          damage: dmg,
+          life: 0.85,
+          maxLife: 0.85,
+          pierce: (hero.tier >= 2 ? 2 : 1) + rangerPierce,
+          bouncesLeft: prismBounce,
+          color: '#7C3AED',
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+
+    case 'phantom_scythe': {
+      const count = hero.tier;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.32;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'boomerang',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 390,
+          vy: Math.sin(ang) * 390,
+          radius: hero.tier === 3 ? 16 : 13,
+          damage: dmg,
+          life: 1.3,
+          maxLife: 1.3,
+          pierce: 99,
+          bouncesLeft: prismBounce,
+          returning: false,
+          color: '#8B5CF6',
+          glowColor: '#00D4C8',
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+
+    case 'shadow_volley': {
+      const count = hero.tier === 1 ? 3 : hero.tier === 2 ? 5 : 7;
+      for (let i = 0; i < count; i++) {
+        const ang = aimAngle + (i - (count - 1) / 2) * 0.13;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: hero.uid,
+          kind: 'arrow',
+          x: hero.x,
+          y: hero.y,
+          vx: Math.cos(ang) * 540,
+          vy: Math.sin(ang) * 540,
+          radius: 7,
+          damage: dmg,
+          life: 1.0,
+          maxLife: 1.0,
+          pierce: (hero.tier >= 2 ? 2 : 1) + rangerPierce,
+          bouncesLeft: 1 + prismBounce,
+          color: '#FFD60A',
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+
+    case 'summon_puppet':
+    case 'summon_bees':
+    case 'summon_turret': {
+      const summonerTier = getSynergyTier(synergies, 'summoner');
+      const lifeMult = summonerTier >= 2 ? 1.35 : 1;
+      const dmgMult = summonerTier >= 2 ? 1.3 : 1;
+      const extra = summonerTier >= 4 ? 1 : 0;
+      const explodeOnDeath = summonerTier >= 4;
+      const sKind =
+        def.attackStyle === 'summon_puppet'
+          ? 'puppet'
+          : def.attackStyle === 'summon_bees'
+            ? 'bee'
+            : 'turret';
+      const baseCount =
+        sKind === 'bee'
+          ? hero.tier === 1
+            ? 2
+            : hero.tier === 2
+              ? 3
+              : 5
+          : hero.tier;
+      const total = baseCount + extra;
+      for (let i = 0; i < total; i++) {
+        if (state.summons.length >= 22) state.summons.shift();
+        const ang = (i / Math.max(1, total)) * Math.PI * 2 + hero.angle;
+        state.summons.push({
+          uid: state.nextUid++,
+          ownerHeroUid: hero.uid,
+          kind: sKind,
+          x: clamp(hero.x + Math.cos(ang) * 24, ARENA.x + 20, ARENA.x + ARENA.w - 20),
+          y: clamp(hero.y + Math.sin(ang) * 24, ARENA.y + 20, ARENA.y + ARENA.h - 20),
+          vx: 0,
+          vy: 0,
+          radius: sKind === 'turret' ? 14 : sKind === 'puppet' ? 12 : 8,
+          damage: dmg * dmgMult,
+          life: (sKind === 'turret' ? 9.5 : sKind === 'bee' ? 6.5 : 7.0) * lifeMult,
+          maxLife: (sKind === 'turret' ? 9.5 : sKind === 'bee' ? 6.5 : 7.0) * lifeMult,
+          attackCooldown: 0.15,
+          explodeOnDeath,
+          color: def.primaryColor,
+        });
+      }
+      spawnRingParticle(state, hero.x, hero.y, def.primaryColor, 32, 0.25);
+      break;
+    }
   }
 
   // Track tail-whip / echo counter
@@ -1100,6 +1271,7 @@ export function updateHeroesCombat(
     }
 
     let speedMult = baseSpeedBonus;
+    if (hero.tier === 3) speedMult += 0.4; // Clean 3-star attack speed surge!
     if (i === lastAliveIdx && state.relics.includes('tail_whip')) {
       speedMult += 0.45;
     }
@@ -1110,8 +1282,11 @@ export function updateHeroesCombat(
       const fired = fireHeroAttack(state, hero, i, synergies, callbacks);
       if (fired) {
         hero.attackCounter += 1;
-        // Arcane-4 every 3rd attack echoes!
-        if (arcaneTier >= 4 && hero.attackCounter % 3 === 0) {
+        // Arcane-4 every 3rd attack echoes; 3-star heroes echo every 2nd attack!
+        if (
+          (arcaneTier >= 4 && hero.attackCounter % 3 === 0) ||
+          (hero.tier === 3 && hero.attackCounter % 2 === 0)
+        ) {
           fireHeroAttack(state, hero, i, synergies, callbacks);
         }
         hero.attackCooldown = def.attackInterval;
@@ -1219,8 +1394,35 @@ export function updateEnemies(
       }
     }
 
+    // Leader Auras: Healer / Haster
+    let auraSpeedBoost = 1;
+    for (const ally of state.enemies) {
+      if (
+        ally.uid !== e.uid &&
+        ally.hp > 0 &&
+        ally.spawnDelay <= 0 &&
+        ally.auraKind === 'haster' &&
+        distSq(e.x, e.y, ally.x, ally.y) <= 120 * 120
+      ) {
+        auraSpeedBoost = 1.28;
+        break;
+      }
+    }
+    if (e.auraKind === 'healer') {
+      e.auraTimer = (e.auraTimer ?? 2.8) - dt;
+      if (e.auraTimer <= 0) {
+        e.auraTimer = 2.8;
+        spawnRingParticle(state, e.x, e.y, '#22C55E', 115, 0.32);
+        for (const ally of state.enemies) {
+          if (ally.hp > 0 && ally.spawnDelay <= 0 && distSq(e.x, e.y, ally.x, ally.y) <= 115 * 115) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.1));
+          }
+        }
+      }
+    }
+
     const chillMult = e.chillTimer > 0 ? 0.75 : 1;
-    const spd = e.speed * chillMult;
+    const spd = e.speed * chillMult * auraSpeedBoost;
     const toTargetAng = Math.atan2(targetHero.y - e.y, targetHero.x - e.x);
 
     updateEnemyBehavior(state, e, targetHero, toTargetAng, spd, dt);
@@ -2006,6 +2208,191 @@ export function updateVfx(state: RunState, dt: number): void {
     state.decals[i].life -= dt;
     if (state.decals[i].life <= 0) {
       state.decals.splice(i, 1);
+    }
+  }
+}
+
+export function updateSummons(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+
+  for (let i = state.summons.length - 1; i >= 0; i--) {
+    const s = state.summons[i];
+    s.life -= dt;
+    if (s.attackCooldown > 0) s.attackCooldown = Math.max(0, s.attackCooldown - dt);
+
+    if (s.life <= 0) {
+      if (s.explodeOnDeath) {
+        spawnRingParticle(state, s.x, s.y, '#FF3B6B', 56, 0.25);
+        for (const e of state.enemies) {
+          if (e.hp > 0 && e.spawnDelay <= 0 && dist(s.x, s.y, e.x, e.y) <= 56 + e.radius) {
+            damageEnemy(state, e, s.damage * 1.1, synergies, {
+              ownerHeroUid: s.ownerHeroUid,
+              callbacks,
+            });
+          }
+        }
+      }
+      state.summons.splice(i, 1);
+      continue;
+    }
+
+    const target = findNearestEnemy(state, s.x, s.y, 420);
+    if (s.kind === 'turret') {
+      if (target && s.attackCooldown <= 0 && dist(s.x, s.y, target.x, target.y) <= 270) {
+        s.attackCooldown = 0.65;
+        const ang = Math.atan2(target.y - s.y, target.x - s.x);
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: s.ownerHeroUid,
+          kind: 'arrow',
+          x: s.x,
+          y: s.y,
+          vx: Math.cos(ang) * 430,
+          vy: Math.sin(ang) * 430,
+          radius: 6,
+          damage: s.damage,
+          life: 0.75,
+          maxLife: 0.75,
+          pierce: 1,
+          bouncesLeft: 0,
+          color: '#00D4C8',
+          hitIds: new Set(),
+        });
+      }
+    } else if (target) {
+      const spd = s.kind === 'bee' ? 230 : 175;
+      const ang = Math.atan2(target.y - s.y, target.x - s.x);
+      s.x = clamp(s.x + Math.cos(ang) * spd * dt, ARENA.x + 14, ARENA.x + ARENA.w - 14);
+      s.y = clamp(s.y + Math.sin(ang) * spd * dt, ARENA.y + 14, ARENA.y + ARENA.h - 14);
+
+      if (dist(s.x, s.y, target.x, target.y) <= s.radius + target.radius + 4) {
+        if (s.kind === 'puppet') {
+          spawnRingParticle(state, s.x, s.y, '#14B8A6', 64, 0.28);
+          spawnDecal(state, 'scorch', s.x, s.y, 34, '#141124', 0);
+          for (const e of state.enemies) {
+            if (e.hp > 0 && e.spawnDelay <= 0 && dist(s.x, s.y, e.x, e.y) <= 64 + e.radius) {
+              damageEnemy(state, e, s.damage * 1.4, synergies, {
+                ownerHeroUid: s.ownerHeroUid,
+                callbacks,
+              });
+            }
+          }
+          state.summons.splice(i, 1);
+          continue;
+        } else if (s.attackCooldown <= 0) {
+          s.attackCooldown = 0.35;
+          damageEnemy(state, target, s.damage, synergies, {
+            ownerHeroUid: s.ownerHeroUid,
+            callbacks,
+          });
+        }
+      }
+    }
+  }
+}
+
+export function createBiomeArenaSpots(
+  biome: BiomeId,
+  nextUid: () => number,
+): ArenaSpot[] {
+  const kind: ArenaSpot['kind'] =
+    biome === 'meadow'
+      ? 'wind_gust'
+      : biome === 'cove'
+        ? 'tide_spring'
+        : biome === 'canyon'
+          ? 'lava_vent'
+          : 'astral_amp';
+  const maxCd = kind === 'tide_spring' ? 9 : kind === 'lava_vent' ? 7 : 6;
+  return [
+    {
+      uid: nextUid(),
+      kind,
+      x: ARENA.x + ARENA.w * 0.28,
+      y: ARENA.y + ARENA.h * 0.36,
+      radius: 32,
+      cooldown: 1.5,
+      maxCooldown: maxCd,
+      activeTimer: 0,
+    },
+    {
+      uid: nextUid(),
+      kind,
+      x: ARENA.x + ARENA.w * 0.72,
+      y: ARENA.y + ARENA.h * 0.64,
+      radius: 32,
+      cooldown: 3.5,
+      maxCooldown: maxCd,
+      activeTimer: 0,
+    },
+  ];
+}
+
+export function updateArenaSpots(
+  state: RunState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const synergies = computeSynergies(state.squad);
+  const head = state.squad.find((h) => h.alive);
+
+  for (const spot of state.arenaSpots) {
+    if (spot.kind === 'lava_vent') {
+      if (spot.activeTimer > 0) {
+        spot.activeTimer -= dt;
+        // Erupting for the last 1.2s of activeTimer
+        if (spot.activeTimer <= 1.2 && Math.random() < dt * 5) {
+          for (const e of state.enemies) {
+            if (e.hp > 0 && e.spawnDelay <= 0 && dist(spot.x, spot.y, e.x, e.y) <= spot.radius + e.radius) {
+              damageEnemy(state, e, 24 + state.wave * 3, synergies, { callbacks });
+            }
+          }
+          for (const h of state.squad) {
+            if (h.alive && dist(spot.x, spot.y, h.x, h.y) <= spot.radius) {
+              damageHero(state, h, 8 + Math.floor(state.wave * 0.5), callbacks);
+            }
+          }
+        }
+      } else {
+        spot.cooldown -= dt;
+        if (spot.cooldown <= 0) {
+          spot.cooldown = spot.maxCooldown;
+          spot.activeTimer = 2.4; // 1.2s warning + 1.2s eruption
+        }
+      }
+      continue;
+    }
+
+    if (spot.cooldown > 0) {
+      spot.cooldown = Math.max(0, spot.cooldown - dt);
+      continue;
+    }
+
+    if (head && dist(head.x, head.y, spot.x, spot.y) <= spot.radius + 18) {
+      spot.cooldown = spot.maxCooldown;
+      if (spot.kind === 'wind_gust') {
+        state.hasteTimer = Math.max(state.hasteTimer, 2.6);
+        spawnRingParticle(state, spot.x, spot.y, '#00D4C8', 46, 0.3);
+        spawnFloatingText(state, spot.x, spot.y - 16, 'HIZ RÜZGARI!', '#00D4C8', 1.0);
+      } else if (spot.kind === 'tide_spring') {
+        const wounded = state.squad
+          .filter((h) => h.alive && h.hp < h.maxHp)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? head;
+        const heal = Math.max(12, Math.round(wounded.maxHp * 0.14));
+        wounded.hp = Math.min(wounded.maxHp, wounded.hp + heal);
+        callbacks?.onHeal?.();
+        spawnRingParticle(state, spot.x, spot.y, '#22C55E', 46, 0.3);
+        spawnFloatingText(state, wounded.x, wounded.y - 18, `+${heal} Can`, '#22C55E', 1.0);
+      } else if (spot.kind === 'astral_amp') {
+        state.critBoostTimer = Math.max(state.critBoostTimer, 3.2);
+        spawnRingParticle(state, spot.x, spot.y, '#FFD60A', 46, 0.3);
+        spawnFloatingText(state, spot.x, spot.y - 16, 'KRİTİK GÜÇ!', '#FFD60A', 1.0);
+      }
     }
   }
 }

@@ -161,4 +161,20 @@ export const STARTER_SQUADS: StarterSquadDef[] = [
     heroIds: ['pebble', 'pip'],
     accentColor: '#38BDF8',
   },
+  {
+    id: 'shadow_pack',
+    name: 'Gölge Takımı',
+    tagline: 'Fırtına (2) • Suikastçı + Okçu kritik odaklı',
+    heroIds: ['phantom', 'pip'],
+    accentColor: '#7C3AED',
+    unlockAchievement: 'shadow_dancer',
+  },
+  {
+    id: 'summoner_guild',
+    name: 'Çağırıcı Loncası',
+    tagline: 'Çağırıcı (2) • Kukla + Arı sürüsü ordusu',
+    heroIds: ['puppeteer', 'beekeeper'],
+    accentColor: '#14B8A6',
+    unlockAchievement: 'boss_slayer_1',
+  },
 ];

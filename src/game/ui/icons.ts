@@ -30,7 +30,9 @@ export type IconName =
   | 'shield'
   | 'sword'
   | 'camp'
-  | 'spark';
+  | 'spark'
+  | 'book'
+  | 'medal';
 
 const INK = '#141124';
 
@@ -69,6 +71,8 @@ const ICONS: Record<IconName, string> = {
   sword: `<path d="M19 3l-8 8-3-3-2 2 3 3-4 4 2 2 4-4 3 3 2-2-3-3 8-8V3Z" fill="#FFF8EC" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
   camp: `<polygon points="12,3 3,20 21,20" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><polygon points="12,11 8,20 16,20" fill="#141124"/>`,
   spark: `<polygon points="12,2 14.5,9.5 22,12 14.5,14.5 12,22 9.5,14.5 2,12 9.5,9.5" fill="#FFD60A" stroke="${INK}" stroke-width="1.8"/>`,
+  book: `<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5Z" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H20" stroke="${INK}" stroke-width="2"/><path d="M9 7h7M9 11h5" stroke="#FF3B6B" stroke-width="2" stroke-linecap="round"/>`,
+  medal: `<circle cx="12" cy="14" r="6.5" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><path d="M8.5 3h7l-1.5 5h-4L8.5 3Z" fill="#00D4C8" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="14" r="2.2" fill="#FF3B6B"/>`,
 };
 
 export function svgIcon(name: IconName, size = 16): string {
@@ -82,6 +86,8 @@ const TRAIT_SVGS: Record<TraitId, string> = {
   blaze: ICONS.flame,
   frost: `<path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19" stroke="#00D4C8" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="#FFF8EC" stroke="${INK}" stroke-width="1.8"/>`,
   gale: `<path d="M3 8h12a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h9" stroke="#00A89E" stroke-width="2.4" stroke-linecap="round"/>`,
+  shadow: `<path d="M15.5 3.5A8.5 8.5 0 1 0 20.5 16 7 7 0 1 1 15.5 3.5Z" fill="#7C3AED" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><polygon points="17,6 19,9 16,10" fill="#FF3B6B"/>`,
+  summoner: `<circle cx="12" cy="12" r="7.5" fill="#00D4C8" stroke="${INK}" stroke-width="2.2"/><circle cx="12" cy="12" r="3" fill="#FFD60A" stroke="${INK}" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
 };
 
 export function traitIcon(id: TraitId, size = 14): string {

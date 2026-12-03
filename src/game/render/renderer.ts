@@ -10,7 +10,7 @@ import type { RunState } from '../types';
 import { drawArena } from './arena';
 import { drawHero } from './characters';
 import { drawEnemy } from './enemies';
-import { drawCircleOutline, drawComicBurst, drawRisoCircle } from './palette';
+import { drawCircleOutline, drawComicBurst, drawRisoCircle, drawRisoPoly } from './palette';
 
 export function renderGame(
   ctx: CanvasRenderingContext2D,
@@ -64,6 +64,41 @@ export function renderGame(
       ctx.beginPath();
       ctx.arc(0, 0, d.radius, -0.8, 0.8);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 1.7 Interactive Biome Arena Spots
+  for (const spot of state.arenaSpots) {
+    ctx.save();
+    const ready = spot.cooldown <= 0;
+    const isLava = spot.kind === 'lava_vent';
+    const isErupting = isLava && spot.activeTimer > 0 && spot.activeTimer <= 1.2;
+    const isWarning = isLava && spot.activeTimer > 1.2;
+    const spotCol =
+      spot.kind === 'wind_gust'
+        ? '#00D4C8'
+        : spot.kind === 'tide_spring'
+          ? '#22C55E'
+          : spot.kind === 'lava_vent'
+            ? '#FF3B6B'
+            : '#FFD60A';
+
+    ctx.globalAlpha = isLava ? (isErupting ? 0.65 : isWarning ? 0.45 : 0.25) : ready ? 0.55 : 0.18;
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
+    ctx.fillStyle = spotCol;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK_COLOR;
+    ctx.setLineDash(ready || isWarning ? [] : [6, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (ready && !isLava) {
+      drawComicBurst(ctx, spot.x, spot.y, 6, 13, 6, spotCol, INK_COLOR);
+    } else if (isErupting) {
+      drawComicBurst(ctx, spot.x, spot.y, 8, spot.radius * 0.85, spot.radius * 0.4, '#FFD60A', '#FF3B6B');
     }
     ctx.restore();
   }
@@ -152,6 +187,35 @@ export function renderGame(
   // 5. Enemies
   for (const e of state.enemies) {
     drawEnemy(ctx, e, time);
+  }
+
+  // 5.5 Friendly Summons (Puppet, Bee, Armored Turret)
+  for (const sm of state.summons) {
+    ctx.save();
+    ctx.translate(sm.x, sm.y);
+    if (sm.kind === 'turret') {
+      drawRisoPoly(
+        ctx,
+        [
+          [-12, -12],
+          [12, -12],
+          [12, 12],
+          [-12, 12],
+        ],
+        '#0284C7',
+        '#00D4C8',
+        2.4,
+      );
+      drawCircleOutline(ctx, 0, 0, 5, '#FFD60A', 1.8);
+    } else if (sm.kind === 'puppet') {
+      drawRisoCircle(ctx, 0, 0, sm.radius, '#14B8A6', '#FFD60A', 2.2);
+      drawCircleOutline(ctx, -3, -2, 2, '#FFFFFF', 1);
+      drawCircleOutline(ctx, 3, -2, 2, '#FFFFFF', 1);
+    } else {
+      const buzz = Math.sin(time * 24 + sm.uid) * 2;
+      drawRisoCircle(ctx, 0, buzz, sm.radius, '#FFD60A', '#141124', 2);
+    }
+    ctx.restore();
   }
 
   // 6. Dash ghosts + Hero Squad (drawn tail-to-head so Head stands on top)

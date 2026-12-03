@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { checkAndUnlockAchievements } from '../game/data/achievements';
 import { HEROES } from '../game/data/heroes';
+import { computeSynergies } from '../game/data/synergies';
 import { getWaveDef } from '../game/data/waves';
-import { damageEnemy, fireHeroAttack, spawnEnemy, updateEnemies, updateProjectiles, updateZones } from '../game/simulation/combat';
-import { createInitialRunState, GameEngine } from '../game/simulation/engine';
+import {
+  createBiomeArenaSpots,
+  damageEnemy,
+  fireHeroAttack,
+  spawnEnemy,
+  updateArenaSpots,
+  updateEnemies,
+  updateProjectiles,
+  updateSummons,
+  updateZones,
+} from '../game/simulation/combat';
+import { createInitialRunState, GameEngine, loadPersistentData } from '../game/simulation/engine';
 import { createHeroInstance } from '../game/simulation/shop';
 import type { ActiveSynergy } from '../game/types';
 
@@ -19,7 +31,7 @@ describe('Waves, Hero Attacks & Bosses', () => {
     }
   });
 
-  it('executes all 12 hero attack styles cleanly without NaN', () => {
+  it('executes all 18 hero attack styles and summons cleanly without NaN', () => {
     const state = createInitialRunState('meadow_scouts');
     state.squad = HEROES.map((def, idx) => {
       const h = createHeroInstance(state.nextUid++, def.id, 1, state);
@@ -28,13 +40,18 @@ describe('Waves, Hero Attacks & Bosses', () => {
       return h;
     });
 
-    const target = spawnEnemy(state, 'shield_crab', 460, 350, 10, 1, 0);
-    const syns: ActiveSynergy[] = [];
+    const target = spawnEnemy(state, 'shield_crab', 460, 350, 20, 1, 0);
+    const syns: ActiveSynergy[] = computeSynergies(state.squad);
+    expect(syns.find((s) => s.id === 'shadow')?.count).toBe(3);
+    expect(syns.find((s) => s.id === 'summoner')?.count).toBe(3);
+
     for (let i = 0; i < state.squad.length; i++) {
       const fired = fireHeroAttack(state, state.squad[i], i, syns);
       expect(fired).toBe(true);
     }
 
+    expect(state.summons.length).toBeGreaterThan(0);
+    updateSummons(state, 0.25);
     updateProjectiles(state, 0.05);
     updateZones(state, 0.6);
     updateEnemies(state, 0.05);
@@ -111,5 +128,24 @@ describe('Waves, Hero Attacks & Bosses', () => {
     expect(engine.state.phase).toBe('shop');
     expect(engine.state.gold).toBe(goldBefore + 6);
     expect(engine.state.nextWaveEliteBoost).toBe(true);
+  });
+
+  it('activates biome arena spots and unlocks pure roguelike achievements', () => {
+    const state = createInitialRunState('meadow_scouts');
+    state.arenaSpots = createBiomeArenaSpots('meadow', () => state.nextUid++);
+    state.arenaSpots[0].cooldown = 0;
+    state.squad[0].x = state.arenaSpots[0].x;
+    state.squad[0].y = state.arenaSpots[0].y;
+    updateArenaSpots(state, 0.016);
+    expect(state.hasteTimer).toBeGreaterThan(0);
+
+    const persistent = loadPersistentData();
+    state.combo = 15;
+    state.gold = 30;
+    state.shopLevel = 5;
+    const unlocked = checkAndUnlockAchievements(state, persistent);
+    expect(unlocked.some((a) => a.id === 'shadow_dancer')).toBe(true);
+    expect(unlocked.some((a) => a.id === 'rich_tail')).toBe(true);
+    expect(unlocked.some((a) => a.id === 'shop_tycoon')).toBe(true);
   });
 });

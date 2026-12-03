@@ -345,6 +345,126 @@ export function drawHero(
       break;
     }
 
+    case 'phantom': {
+      // Suikastçı: Angular ninja cowl + crimson scarf tail
+      drawRisoPoly(
+        ctx,
+        [
+          [-r * 0.3, -r * 0.3],
+          [-r * 1.35, -r * 0.6],
+          [-r * 1.05, r * 0.15],
+        ],
+        accFill,
+        '#00D4C8',
+        2,
+      );
+      drawRisoPoly(
+        ctx,
+        [
+          [0, -r * 1.05],
+          [r * 0.95, -r * 0.25],
+          [r * 0.72, r * 0.9],
+          [-r * 0.72, r * 0.9],
+          [-r * 0.95, -r * 0.25],
+        ],
+        bodyFill,
+        '#FF3B6B',
+        2.6,
+      );
+      break;
+    }
+
+    case 'wraith': {
+      // Hayalet: Tapered spectral cloak + jagged wisps
+      drawRisoPoly(
+        ctx,
+        [
+          [0, -r * 1.2],
+          [r * 0.95, r * 0.2],
+          [r * 0.5, r * 1.0],
+          [0, r * 0.72],
+          [-r * 0.5, r * 1.0],
+          [-r * 0.95, r * 0.2],
+        ],
+        bodyFill,
+        '#00D4C8',
+        2.6,
+      );
+      break;
+    }
+
+    case 'nightblade': {
+      // Gölge Avcısı: Horned shadow-archer hood
+      for (const side of [-1, 1]) {
+        drawRisoPoly(
+          ctx,
+          [
+            [side * r * 0.2, -r * 0.6],
+            [side * r * 0.95, -r * 1.28],
+            [side * r * 0.75, -r * 0.3],
+          ],
+          accFill,
+          '#FF3B6B',
+          2,
+        );
+      }
+      drawRisoCircle(ctx, 0, 0, r * 0.95, bodyFill, '#00D4C8', 2.6);
+      break;
+    }
+
+    case 'puppeteer': {
+      // Kukla Ustası: Theatrical mask + wooden control cross on top
+      drawRisoCircle(ctx, 0, 0, r * 0.95, bodyFill, '#FFD60A', 2.6);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.95);
+      ctx.lineTo(0, -r * 1.38);
+      ctx.moveTo(-r * 0.55, -r * 1.22);
+      ctx.lineTo(r * 0.55, -r * 1.22);
+      ctx.stroke();
+      break;
+    }
+
+    case 'beekeeper': {
+      // Arı Kovanı: Hexagonal golden hive hood
+      drawRisoPoly(
+        ctx,
+        [
+          [-r * 0.55, -r * 0.95],
+          [r * 0.55, -r * 0.95],
+          [r * 1.05, 0],
+          [r * 0.55, r * 0.95],
+          [-r * 0.55, r * 0.95],
+          [-r * 1.05, 0],
+        ],
+        bodyFill,
+        '#141124',
+        2.6,
+      );
+      ctx.fillStyle = INK_COLOR;
+      ctx.fillRect(-r * 0.7, -r * 0.48, r * 1.4, r * 0.16);
+      break;
+    }
+
+    case 'engineer': {
+      // Golem Mühendisi: Riveted brass-cobalt helmet + antenna
+      drawRisoPoly(
+        ctx,
+        [
+          [-r * 0.85, -r * 0.75],
+          [r * 0.85, -r * 0.75],
+          [r, r * 0.85],
+          [-r, r * 0.85],
+        ],
+        bodyFill,
+        '#FFD60A',
+        2.6,
+      );
+      drawCircleOutline(ctx, 0, -r * 1.05, 4, accFill, 2);
+      break;
+    }
+
     case 'zephyra':
     default: {
       // Yıldırım Şövalyesi: Dragon horns + swept wings
@@ -484,6 +604,51 @@ export function drawHero(
       drawCircleOutline(ctx, 7, -4, 2.5, '#FFD60A', 1);
     } else if (def.id === 'kestrel') {
       drawComicBurst(ctx, 5, 0, 4, 7, 3, '#FFD60A', '#FF3B6B');
+    } else if (def.id === 'phantom') {
+      drawRisoPoly(
+        ctx,
+        [
+          [-2, -2],
+          [13, -1],
+          [-2, 2],
+        ],
+        '#FF3B6B',
+        '#00D4C8',
+        1.8,
+      );
+    } else if (def.id === 'wraith') {
+      ctx.beginPath();
+      ctx.moveTo(-4, 4);
+      ctx.lineTo(10, -4);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(10, -1, 7, -Math.PI * 0.5, Math.PI * 0.3);
+      ctx.strokeStyle = '#00D4C8';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    } else if (def.id === 'nightblade') {
+      ctx.beginPath();
+      ctx.arc(-2, 0, 10, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.strokeStyle = '#FFD60A';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (def.id === 'puppeteer' || def.id === 'beekeeper') {
+      drawCircleOutline(ctx, 6, 0, 4.5, accFill, 1.8);
+    } else if (def.id === 'engineer') {
+      drawRisoPoly(
+        ctx,
+        [
+          [-3, -3],
+          [13, -3],
+          [13, 3],
+          [-3, 3],
+        ],
+        '#00D4C8',
+        '#FFD60A',
+        1.8,
+      );
     }
     ctx.restore();
   }

@@ -1,6 +1,7 @@
 import { BIOMES, DASH_COOLDOWN } from '../constants';
-import { getHeroDef } from '../data/heroes';
-import { getRelicDef, STARTER_SQUADS } from '../data/relics';
+import { ACHIEVEMENTS } from '../data/achievements';
+import { getHeroDef, HEROES } from '../data/heroes';
+import { getRelicDef, RELICS, STARTER_SQUADS } from '../data/relics';
 import { computeSynergies, SYNERGIES } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
 import { drawHero } from '../render/characters';
@@ -39,6 +40,8 @@ export class GameHud {
   private engine: GameEngine;
   private cb: HudCallbacks;
   private lastKey = '';
+  private codexOpen = false;
+  private codexTab: 'heroes' | 'relics' | 'achievements' = 'heroes';
 
   constructor(root: HTMLElement, engine: GameEngine, cb: HudCallbacks = {}) {
     this.root = root;
@@ -49,9 +52,12 @@ export class GameHud {
   public render(force = false): void {
     const s = this.engine.state;
     const toastActive = s.mergeToast && Date.now() - s.mergeToast.ts < 2200 ? s.mergeToast.ts : 0;
+    const achActive = s.achievementToast && Date.now() - s.achievementToast.ts < 2800 ? s.achievementToast.ts : 0;
     const key = [
       s.phase,
       s.paused,
+      this.codexOpen,
+      this.codexTab,
       s.wave,
       s.difficulty,
       s.shopLevel,
@@ -60,6 +66,7 @@ export class GameHud {
       s.healedThisShop,
       s.controlMode,
       toastActive,
+      achActive,
       this.engine.selectedStarterId,
       this.engine.selectedDifficulty,
       this.engine.persistent.sfxEnabled,
@@ -77,6 +84,11 @@ export class GameHud {
       return;
     }
     this.lastKey = key;
+
+    if (this.codexOpen) {
+      this.renderCodexModal();
+      return;
+    }
 
     if (s.phase === 'title') {
       this.renderTitle();
@@ -163,22 +175,29 @@ export class GameHud {
             .join('')}
         </div>
         <div class="starter-grid">
-          ${STARTER_SQUADS.map(
-            (sq) => `
-            <div class="starter-card ${this.engine.selectedStarterId === sq.id ? 'selected' : ''}" data-starter="${sq.id}">
+          ${STARTER_SQUADS.map((sq) => {
+            const locked = sq.unlockAchievement && !p.achievements.includes(sq.unlockAchievement);
+            const ach = sq.unlockAchievement ? ACHIEVEMENTS.find((a) => a.id === sq.unlockAchievement) : null;
+            return `
+            <div class="starter-card ${this.engine.selectedStarterId === sq.id ? 'selected' : ''} ${locked ? 'locked' : ''}" data-starter="${sq.id}" data-locked="${locked ? '1' : '0'}" title="${locked && ach ? `Kilitli: ${ach.description}` : sq.tagline}">
               <div class="starter-portraits">
-                <canvas width="48" height="48" data-hero="${sq.heroIds[0]}"></canvas>
-                <canvas width="48" height="48" data-hero="${sq.heroIds[1]}"></canvas>
+                <canvas width="44" height="44" data-hero="${sq.heroIds[0]}"></canvas>
+                <canvas width="44" height="44" data-hero="${sq.heroIds[1]}"></canvas>
               </div>
-              <div class="starter-name">${sq.name}</div>
-              <div class="starter-tagline">${sq.tagline}</div>
+              <div class="starter-name">${locked ? svgIcon('lock', 13) : ''} ${sq.name}</div>
+              <div class="starter-tagline">${locked && ach ? `Kilit: ${ach.title}` : sq.tagline}</div>
             </div>
-          `,
-          ).join('')}
+          `;
+          }).join('')}
         </div>
-        <button class="btn btn-primary" id="btn-play" style="font-size:21px; padding:12px 40px;">
-          ${svgIcon('play', 18)} OYNA
-        </button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+          <button class="btn btn-primary" id="btn-play" style="font-size:20px; padding:11px 34px;">
+            ${svgIcon('play', 18)} OYNA
+          </button>
+          <button class="btn btn-sky" id="btn-codex">
+            ${svgIcon('book', 16)} Ansiklopedi &amp; Başarımlar (${p.achievements.length}/${ACHIEVEMENTS.length})
+          </button>
+        </div>
         <div class="pill" style="font-size:12px;">
           Dokun &amp; Sürükle / ${svgIcon('arrowLeft', 12)}${svgIcon('arrowRight', 12)} • ${svgIcon('bolt', 13)} Atıl • Klavye: A/D + Boşluk
         </div>
@@ -194,10 +213,15 @@ export class GameHud {
     });
     this.root.querySelectorAll<HTMLElement>('[data-starter]').forEach((el) => {
       el.onclick = () => {
+        if (el.dataset.locked === '1') return;
         this.engine.selectedStarterId = el.dataset.starter ?? STARTER_SQUADS[0].id;
         this.render(true);
       };
     });
+    this.root.querySelector<HTMLButtonElement>('#btn-codex')!.onclick = () => {
+      this.codexOpen = true;
+      this.render(true);
+    };
     const playBtn = this.root.querySelector<HTMLButtonElement>('#btn-play');
     if (playBtn) {
       playBtn.onclick = () => {
@@ -298,10 +322,12 @@ export class GameHud {
     const totalSquadHp = s.squad.reduce((sum, h) => sum + (h.alive ? h.hp : 0), 0);
     const totalSquadMaxHp = s.squad.reduce((sum, h) => sum + h.maxHp, 0);
     const showMergeToast = s.mergeToast && Date.now() - s.mergeToast.ts < 2200;
+    const showAchToast = s.achievementToast && Date.now() - s.achievementToast.ts < 2800;
 
     this.root.innerHTML = `
       <div class="shop-overlay">
         ${showMergeToast ? `<div class="merge-toast">${svgIcon('star', 18)} ${s.mergeToast!.text}</div>` : ''}
+        ${showAchToast ? `<div class="ach-toast">${svgIcon('medal', 18)} <span><strong>${s.achievementToast!.title}</strong> — ${s.achievementToast!.subtitle}</span></div>` : ''}
         <div class="shop-header">
           <div class="hud-group">
             <h2 class="shop-title">${svgIcon('camp', 22)} Kamp Dükkanı — ${s.wave}. Dalga</h2>
@@ -726,5 +752,80 @@ export class GameHud {
       s.phase = 'title';
       this.render(true);
     };
+  }
+
+  private renderCodexModal(): void {
+    const p = this.engine.persistent;
+    const tab = this.codexTab;
+
+    let bodyHtml = '';
+    if (tab === 'heroes') {
+      bodyHtml = `<div class="codex-grid">
+        ${HEROES.map((def) => {
+          const seen = p.discoveredHeroes.includes(def.id);
+          return `<div class="codex-card ${seen ? '' : 'unseen'}">
+            <canvas width="44" height="44" data-hero="${def.id}"></canvas>
+            <div style="font-family:'Archivo Black',sans-serif; font-size:13px;">${def.name} (${def.cost}g)</div>
+            <div class="trait-pills">${def.traits.map((t) => `<span class="trait-pill" style="background:${SYNERGIES[t].bgColor};">${traitIcon(t, 11)} ${SYNERGIES[t].name}</span>`).join('')}</div>
+            <div style="font-size:11px; color:#374151; font-weight:700;">${def.abilitySummary}</div>
+            <div style="font-size:10px; color:#6b7280; font-weight:700;">3★: ${def.t3Bonus}</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    } else if (tab === 'relics') {
+      bodyHtml = `<div class="codex-grid">
+        ${RELICS.map((r) => {
+          const seen = p.discoveredRelics.includes(r.id);
+          return `<div class="codex-card ${seen ? '' : 'unseen'}">
+            <div class="relic-ico-box">${relicIcon(r.id, 22)}</div>
+            <div style="font-family:'Archivo Black',sans-serif; font-size:13px;">${r.name} (${r.cost}g)</div>
+            <div style="font-size:11px; color:#374151; font-weight:700;">${r.description}</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    } else {
+      bodyHtml = `<div class="codex-grid">
+        ${ACHIEVEMENTS.map((a) => {
+          const done = p.achievements.includes(a.id);
+          return `<div class="ach-card ${done ? 'done' : ''}">
+            <div>${done ? svgIcon('medal', 26) : svgIcon('lock', 22)}</div>
+            <div style="font-family:'Archivo Black',sans-serif; font-size:13px;">${a.title}</div>
+            <div style="font-size:11px; color:#374151; font-weight:700;">${a.description}</div>
+            ${a.rewardText ? `<div class="pill" style="font-size:10px; background:#FFF3B0;">${a.rewardText}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
+
+    this.root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal-card codex-modal">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+            <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:22px; display:flex; align-items:center; gap:8px;">
+              ${svgIcon('book', 22)} Ansiklopedi &amp; Başarımlar
+            </h2>
+            <button class="btn btn-sm btn-coral" id="btn-codex-close">KAPAT</button>
+          </div>
+          <div class="codex-tabs">
+            <button class="btn btn-sm ${tab === 'heroes' ? 'btn-primary' : ''}" data-ctab="heroes">Kahramanlar (${HEROES.length})</button>
+            <button class="btn btn-sm ${tab === 'relics' ? 'btn-primary' : ''}" data-ctab="relics">Yadigarlar (${RELICS.length})</button>
+            <button class="btn btn-sm ${tab === 'achievements' ? 'btn-primary' : ''}" data-ctab="achievements">Başarımlar (${p.achievements.length}/${ACHIEVEMENTS.length})</button>
+          </div>
+          <div class="codex-scroll">${bodyHtml}</div>
+        </div>
+      </div>
+    `;
+    this.hydratePortraits();
+
+    this.root.querySelector<HTMLButtonElement>('#btn-codex-close')!.onclick = () => {
+      this.codexOpen = false;
+      this.render(true);
+    };
+    this.root.querySelectorAll<HTMLButtonElement>('[data-ctab]').forEach((b) => {
+      b.onclick = () => {
+        this.codexTab = (b.dataset.ctab as 'heroes' | 'relics' | 'achievements') ?? 'heroes';
+        this.render(true);
+      };
+    });
   }
 }

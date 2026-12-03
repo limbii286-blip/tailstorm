@@ -84,6 +84,19 @@ export function drawEnemy(
     ctx.restore();
   }
 
+  // Leader Aura Ring (Healer / Haster / Shielder)
+  if (e.auraKind && e.flashTimer <= 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 11, 0, Math.PI * 2);
+    ctx.strokeStyle =
+      e.auraKind === 'healer' ? '#22C55E' : e.auraKind === 'haster' ? '#FFD60A' : '#00D4C8';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Hard comic ink shadow
   ctx.fillStyle = 'rgba(20, 17, 36, 0.3)';
   ctx.beginPath();

@@ -1,4 +1,5 @@
 import { ARENA } from '../constants';
+import { checkAndUnlockAchievements } from '../data/achievements';
 import { ENEMIES } from '../data/enemies';
 import { STARTER_SQUADS } from '../data/relics';
 import { getWaveDef } from '../data/waves';
@@ -6,13 +7,16 @@ import { computeSynergies } from '../data/synergies';
 import { clamp } from '../rng';
 import type { ControlMode, InputState, PersistentData, RunState } from '../types';
 import {
+  createBiomeArenaSpots,
   spawnEnemy,
   spawnParticles,
   spawnRingParticle,
+  updateArenaSpots,
   updateEnemies,
   updateHeroesCombat,
   updatePickups,
   updateProjectiles,
+  updateSummons,
   updateVfx,
   updateWaveSpawning,
   updateZones,
@@ -47,7 +51,11 @@ export function loadPersistentData(): PersistentData {
     bestScore: 0,
     totalRuns: 0,
     victories: 0,
+    totalEnemiesDefeated: 0,
     maxUnlockedDifficulty: 3,
+    achievements: [],
+    discoveredHeroes: ['bramble', 'pip', 'ember', 'clover', 'pebble'],
+    discoveredRelics: [],
     sfxEnabled: true,
     musicEnabled: true,
     controlMode: 'keys',
@@ -60,6 +68,11 @@ export function loadPersistentData(): PersistentData {
       ...defaults,
       ...parsed,
       maxUnlockedDifficulty: Math.max(3, parsed.maxUnlockedDifficulty ?? 3),
+      achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
+      discoveredHeroes: Array.isArray(parsed.discoveredHeroes)
+        ? parsed.discoveredHeroes
+        : defaults.discoveredHeroes,
+      discoveredRelics: Array.isArray(parsed.discoveredRelics) ? parsed.discoveredRelics : [],
     };
   } catch {
     return defaults;
@@ -105,6 +118,7 @@ export function createInitialRunState(
     dashCooldown: 0,
     hasteTimer: 0,
     frenzyTimer: 0,
+    critBoostTimer: 0,
     invulnTimer: 0,
 
     relics: [],
@@ -114,6 +128,8 @@ export function createInitialRunState(
     crossroadsOptions: [],
 
     enemies: [],
+    summons: [],
+    arenaSpots: [],
     projectiles: [],
     zones: [],
     pickups: [],
@@ -122,6 +138,7 @@ export function createInitialRunState(
     lightningArcs: [],
     decals: [],
     mergeToast: null,
+    achievementToast: null,
 
     pendingGroups: [],
     waveElapsed: 0,
@@ -204,12 +221,18 @@ export class GameEngine {
     this.state.phase = 'wave';
     this.state.paused = false;
     this.state.enemies = [];
+    this.state.summons = [];
+    this.state.arenaSpots = createBiomeArenaSpots(
+      waveDef.biome,
+      () => this.state.nextUid++,
+    );
     this.state.projectiles = [];
     this.state.zones = [];
     this.state.pickups = [];
     this.state.lightningArcs = [];
     this.state.decals = [];
     this.state.mergeToast = null;
+    this.state.critBoostTimer = 0;
     this.state.pendingGroups = waveDef.groups.map((g) => ({ ...g }));
     this.state.waveElapsed = 0;
     this.state.waveTotalEnemies = waveDef.groups.reduce((s, g) => s + g.count, 0);
@@ -385,7 +408,9 @@ export class GameEngine {
 
     if (this.state.phase === 'wave') {
       updateWaveSpawning(this.state, dt);
+      updateArenaSpots(this.state, dt, this.callbacks);
       updateHeroesCombat(this.state, dt, this.callbacks);
+      updateSummons(this.state, dt, this.callbacks);
       updateEnemies(this.state, dt, this.callbacks);
       updateProjectiles(this.state, dt, this.callbacks);
       updateZones(this.state, dt, this.callbacks);
@@ -404,6 +429,7 @@ export class GameEngine {
         this.state.waveClearTimer = 1.2;
         this.state.projectiles = [];
         this.state.zones = [];
+        this.state.summons = [];
         this.callbacks.onWaveClear?.(this.state.wave);
       }
     } else if (this.state.phase === 'wave_clear') {
@@ -413,6 +439,29 @@ export class GameEngine {
       if (this.state.waveClearTimer <= 0) {
         this.finishWaveClear();
       }
+    }
+  }
+
+  public checkAchievements(): void {
+    for (const h of this.state.squad) {
+      if (!this.persistent.discoveredHeroes.includes(h.defId)) {
+        this.persistent.discoveredHeroes.push(h.defId);
+      }
+    }
+    for (const r of this.state.relics) {
+      if (!this.persistent.discoveredRelics.includes(r)) {
+        this.persistent.discoveredRelics.push(r);
+      }
+    }
+    const newly = checkAndUnlockAchievements(this.state, this.persistent);
+    if (newly.length > 0) {
+      const first = newly[0];
+      this.state.achievementToast = {
+        title: `Başarım: ${first.title}`,
+        subtitle: first.rewardText ?? first.description,
+        ts: Date.now(),
+      };
+      savePersistentData(this.persistent);
     }
   }
 
@@ -438,6 +487,7 @@ export class GameEngine {
         5,
         Math.max(this.persistent.maxUnlockedDifficulty, this.state.difficulty + 1),
       );
+      this.checkAchievements();
       savePersistentData(this.persistent);
       this.callbacks.onVictory?.();
       this.callbacks.onStateChange?.();
@@ -453,6 +503,7 @@ export class GameEngine {
       if (options.length > 0) {
         this.state.relicDraftOptions = options;
         this.state.phase = 'relic_draft';
+        this.checkAchievements();
         this.callbacks.onStateChange?.();
         return;
       }
@@ -481,6 +532,7 @@ export class GameEngine {
         },
       ];
       this.state.phase = 'crossroads';
+      this.checkAchievements();
       this.callbacks.onStateChange?.();
       return;
     }
@@ -527,6 +579,7 @@ export class GameEngine {
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
     this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
     this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);
+    this.checkAchievements();
     this.callbacks.onStateChange?.();
   }
 

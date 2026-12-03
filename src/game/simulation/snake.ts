@@ -136,6 +136,7 @@ export function updateSnakeMovement(
   if (state.dashCooldown > 0) state.dashCooldown = Math.max(0, state.dashCooldown - dt);
   if (state.hasteTimer > 0) state.hasteTimer = Math.max(0, state.hasteTimer - dt);
   if (state.frenzyTimer > 0) state.frenzyTimer = Math.max(0, state.frenzyTimer - dt);
+  if (state.critBoostTimer > 0) state.critBoostTimer = Math.max(0, state.critBoostTimer - dt);
   if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
 
   // Dash activation
