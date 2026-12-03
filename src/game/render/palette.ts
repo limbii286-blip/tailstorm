@@ -1,5 +1,68 @@
 import { INK_COLOR } from '../constants';
 
+const patternCache = new Map<string, CanvasPattern | null>();
+
+function makePattern(
+  ctx: CanvasRenderingContext2D,
+  key: string,
+  size: number,
+  draw: (pctx: CanvasRenderingContext2D) => void,
+): CanvasPattern | null {
+  if (patternCache.has(key)) return patternCache.get(key) ?? null;
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const pctx = off.getContext('2d');
+  if (!pctx) return null;
+  draw(pctx);
+  const pat = ctx.createPattern(off, 'repeat');
+  patternCache.set(key, pat);
+  return pat;
+}
+
+export function getHalftonePattern(
+  ctx: CanvasRenderingContext2D,
+  color = 'rgba(20, 17, 36, 0.24)',
+  size = 8,
+  dotR = 1.6,
+): CanvasPattern | null {
+  return makePattern(ctx, `halftone:${color}:${size}:${dotR}`, size, (pctx) => {
+    pctx.fillStyle = color;
+    pctx.beginPath();
+    pctx.arc(size * 0.25, size * 0.25, dotR, 0, Math.PI * 2);
+    pctx.arc(size * 0.75, size * 0.75, dotR, 0, Math.PI * 2);
+    pctx.fill();
+  });
+}
+
+export function getPaperGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  return makePattern(ctx, 'paper_grain_v1', 64, (pctx) => {
+    for (let i = 0; i < 90; i++) {
+      const x = (i * 37) % 64;
+      const y = (i * 53) % 64;
+      pctx.fillStyle = i % 2 === 0 ? 'rgba(20, 17, 36, 0.045)' : 'rgba(255, 255, 255, 0.05)';
+      pctx.fillRect(x, y, 1.5, 1.5);
+    }
+  });
+}
+
+export function getHatchPattern(
+  ctx: CanvasRenderingContext2D,
+  color = 'rgba(20, 17, 36, 0.16)',
+): CanvasPattern | null {
+  return makePattern(ctx, `hatch:${color}`, 12, (pctx) => {
+    pctx.strokeStyle = color;
+    pctx.lineWidth = 2;
+    pctx.beginPath();
+    pctx.moveTo(-2, 12);
+    pctx.lineTo(12, -2);
+    pctx.moveTo(4, 14);
+    pctx.lineTo(14, 4);
+    pctx.stroke();
+  });
+}
+
 export function roundRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -43,45 +106,51 @@ export function drawCircleOutline(
 }
 
 /**
- * Draws a plump cel-shaded circle with bottom crescent shadow, glossy top-left highlight,
- * and crisp ink outline.
+ * Draws a Risograph circle with off-register neon print shadow, Ben-Day halftone shading,
+ * and crisp midnight-indigo ink outline.
  */
-export function drawCelCircle(
+export function drawRisoCircle(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   r: number,
   fill: string,
+  offsetColor = '#00D4C8',
   lineWidth = 2.6,
   stroke = INK_COLOR,
 ): void {
+  // Off-register riso misprint shadow
+  if (offsetColor) {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.arc(x + 2.4, y + 2.0, r, 0, Math.PI * 2);
+    ctx.fillStyle = offsetColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = fill;
   ctx.fill();
-
-  // Clip interior for cel shading
   ctx.clip();
 
-  // Bottom-right soft crescent shadow
-  ctx.fillStyle = 'rgba(20, 12, 32, 0.2)';
-  ctx.beginPath();
-  ctx.arc(x + r * 0.22, y + r * 0.28, r * 0.96, 0, Math.PI * 2);
-  ctx.fill();
+  // Halftone Ben-Day dot shadow on bottom-right
+  const ht = getHalftonePattern(ctx, 'rgba(20, 17, 36, 0.22)', 6, 1.35);
+  if (ht) {
+    ctx.fillStyle = ht;
+    ctx.beginPath();
+    ctx.arc(x + r * 0.36, y + r * 0.42, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Re-stamp upper-left lit region
-  ctx.fillStyle = fill;
+  // Crisp comic paper highlight slice
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
   ctx.beginPath();
-  ctx.arc(x - r * 0.14, y - r * 0.16, r * 0.88, 0, Math.PI * 2);
+  ctx.ellipse(x - r * 0.34, y - r * 0.36, r * 0.32, r * 0.14, -0.6, 0, Math.PI * 2);
   ctx.fill();
-
-  // Glossy specular highlight
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.32, y - r * 0.34, r * 0.34, r * 0.18, -0.55, 0, Math.PI * 2);
-  ctx.fill();
-
   ctx.restore();
 
   if (lineWidth > 0) {
@@ -91,6 +160,72 @@ export function drawCelCircle(
     ctx.strokeStyle = stroke;
     ctx.stroke();
   }
+}
+
+/**
+ * Draws an angular polygon with Risograph off-register print shadow, halftone shading,
+ * and crisp ink outline.
+ */
+export function drawRisoPoly(
+  ctx: CanvasRenderingContext2D,
+  points: readonly [number, number][],
+  fill: string,
+  offsetColor = '#00D4C8',
+  lineWidth = 2.5,
+  stroke = INK_COLOR,
+): void {
+  if (points.length < 3) return;
+
+  const trace = (ox: number, oy: number) => {
+    ctx.beginPath();
+    ctx.moveTo(points[0][0] + ox, points[0][1] + oy);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i][0] + ox, points[i][1] + oy);
+    }
+    ctx.closePath();
+  };
+
+  if (offsetColor) {
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    trace(2.5, 2.0);
+    ctx.fillStyle = offsetColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  trace(0, 0);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.clip();
+
+  const ht = getHalftonePattern(ctx, 'rgba(20, 17, 36, 0.2)', 6, 1.3);
+  if (ht) {
+    ctx.fillStyle = ht;
+    ctx.fillRect(-120, 2, 240, 120);
+  }
+  ctx.restore();
+
+  if (lineWidth > 0) {
+    trace(0, 0);
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+}
+
+export function drawCelCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  lineWidth = 2.6,
+  stroke = INK_COLOR,
+): void {
+  drawRisoCircle(ctx, x, y, r, fill, '#00D4C8', lineWidth, stroke);
 }
 
 export function drawGlowCircle(
@@ -142,4 +277,23 @@ export function drawStar(
     ctx.strokeStyle = stroke;
     ctx.stroke();
   }
+}
+
+export function drawComicBurst(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  spikes: number,
+  outerR: number,
+  innerR: number,
+  fill: string,
+  offsetColor = '#FF3B6B',
+): void {
+  if (offsetColor) {
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    drawStar(ctx, cx + 2.5, cy + 2, spikes, outerR, innerR, offsetColor, 'transparent', 0);
+    ctx.restore();
+  }
+  drawStar(ctx, cx, cy, spikes, outerR, innerR, fill, INK_COLOR, 2);
 }

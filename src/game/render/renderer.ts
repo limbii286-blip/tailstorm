@@ -10,7 +10,7 @@ import type { RunState } from '../types';
 import { drawArena } from './arena';
 import { drawHero } from './characters';
 import { drawEnemy } from './enemies';
-import { drawCircleOutline, drawStar } from './palette';
+import { drawCircleOutline, drawComicBurst, drawRisoCircle } from './palette';
 
 export function renderGame(
   ctx: CanvasRenderingContext2D,
@@ -91,22 +91,18 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 4. Pickups
+  // 4. Pickups (Risograph coins, hearts & comic stars)
   for (const p of state.pickups) {
     const bobY = p.y + Math.sin(p.bobPhase) * 3;
     if (p.kind === 'gold') {
-      drawCircleOutline(ctx, p.x, bobY, 7.5, '#FFD166', 2);
-      ctx.fillStyle = '#FFF3B0';
-      ctx.beginPath();
-      ctx.arc(p.x - 2, bobY - 2, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      drawRisoCircle(ctx, p.x, bobY, 8, '#FFD60A', '#FF3B6B', 2.2);
     } else if (p.kind === 'heart') {
-      drawCircleOutline(ctx, p.x, bobY, 9, '#4ADE80', 2.2);
+      drawRisoCircle(ctx, p.x, bobY, 9.5, '#00D4C8', '#FF3B6B', 2.2);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(p.x - 4, bobY - 1.5, 8, 3);
       ctx.fillRect(p.x - 1.5, bobY - 4, 3, 8);
     } else {
-      drawStar(ctx, p.x, bobY, 5, 10, 4.5, '#FDE047', INK_COLOR, 2);
+      drawComicBurst(ctx, p.x, bobY, 5, 11, 5, '#FFD60A', '#00D4C8');
     }
   }
 
@@ -189,7 +185,7 @@ export function renderGame(
     ctx.translate(p.x, p.y);
     if (p.kind === 'boomerang') {
       ctx.rotate(time * 16);
-      drawStar(ctx, 0, 0, 4, p.radius, p.radius * 0.45, p.color, INK_COLOR, 2);
+      drawComicBurst(ctx, 0, 0, 4, p.radius, p.radius * 0.45, p.color, '#FF3B6B');
     } else if (p.kind === 'arrow' || p.kind === 'icicle' || p.kind === 'wind_blade') {
       ctx.rotate(Math.atan2(p.vy, p.vx));
       ctx.beginPath();
@@ -322,8 +318,8 @@ export function renderGame(
   for (const ft of state.floatingTexts) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, ft.life / ft.maxLife * 1.4);
-    ctx.font = `800 ${Math.round(14 * ft.scale)}px Fredoka, Nunito, sans-serif`;
-    ctx.lineWidth = 3.5;
+    ctx.font = `700 ${Math.round(14 * ft.scale)}px "Archivo Black", "Space Grotesk", sans-serif`;
+    ctx.lineWidth = 4;
     ctx.strokeStyle = INK_COLOR;
     ctx.strokeText(ft.text, ft.x, ft.y);
     ctx.fillStyle = ft.color;
@@ -331,16 +327,33 @@ export function renderGame(
     ctx.restore();
   }
 
+  // Radial comic speed lines during Dash or Frenzy!
+  if ((state.dashTimer > 0 || state.frenzyTimer > 0) && state.phase === 'wave') {
+    ctx.save();
+    ctx.strokeStyle = state.dashTimer > 0 ? 'rgba(0, 212, 200, 0.45)' : 'rgba(255, 214, 10, 0.35)';
+    ctx.lineWidth = 2.5;
+    const cx = CANVAS_W / 2;
+    const cy = CANVAS_H / 2;
+    for (let s = 0; s < 16; s++) {
+      const a = (s / 16) * Math.PI * 2 + time * 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 390, cy + Math.sin(a) * 230);
+      ctx.lineTo(cx + Math.cos(a) * 560, cy + Math.sin(a) * 340);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // 11. Wave / Boss / Clear / Combo Banners
   if (state.combo >= 5 && state.phase === 'wave') {
     ctx.save();
     ctx.textAlign = 'right';
-    ctx.font = '700 20px Fredoka, sans-serif';
-    ctx.lineWidth = 4;
+    ctx.font = '700 20px "Archivo Black", sans-serif';
+    ctx.lineWidth = 4.5;
     ctx.strokeStyle = INK_COLOR;
     const comboText = `🔥 x${state.combo} KOMBO!`;
     ctx.strokeText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
-    ctx.fillStyle = '#FFE066';
+    ctx.fillStyle = '#FFD60A';
     ctx.fillText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
     ctx.restore();
   }
@@ -350,12 +363,12 @@ export function renderGame(
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.textAlign = 'center';
-    ctx.font = '700 36px Fredoka, sans-serif';
-    ctx.lineWidth = 6;
+    ctx.font = '700 36px "Archivo Black", sans-serif';
+    ctx.lineWidth = 6.5;
     ctx.strokeStyle = INK_COLOR;
     const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `DALGA ${state.wave}`;
     ctx.strokeText(label, CANVAS_W / 2, ARENA.y + 82);
-    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF6B6B' : '#FFE066';
+    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF3B6B' : '#FFD60A';
     ctx.fillText(label, CANVAS_W / 2, ARENA.y + 82);
     ctx.restore();
   }
@@ -363,11 +376,11 @@ export function renderGame(
   if (state.phase === 'wave_clear') {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '700 42px Fredoka, sans-serif';
-    ctx.lineWidth = 7;
+    ctx.font = '700 42px "Archivo Black", sans-serif';
+    ctx.lineWidth = 7.5;
     ctx.strokeStyle = INK_COLOR;
     ctx.strokeText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
-    ctx.fillStyle = '#4ADE80';
+    ctx.fillStyle = '#00D4C8';
     ctx.fillText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.restore();
   }

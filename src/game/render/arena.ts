@@ -1,60 +1,27 @@
 import { ARENA, BIOMES, CANVAS_H, CANVAS_W, INK_COLOR } from '../constants';
 import type { BiomeId, RunState } from '../types';
-import { drawCircleOutline, drawGlowCircle, drawStar, roundRectPath } from './palette';
+import {
+  drawCircleOutline,
+  drawComicBurst,
+  drawRisoCircle,
+  drawRisoPoly,
+  getHalftonePattern,
+  getHatchPattern,
+  getPaperGrainPattern,
+  roundRectPath,
+} from './palette';
 
-function drawFlower(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  petalColor: string,
-): void {
+function drawRegistrationMark(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
   ctx.save();
-  ctx.translate(x, y);
-  for (let p = 0; p < 5; p++) {
-    const a = (p / 5) * Math.PI * 2;
-    drawCircleOutline(
-      ctx,
-      Math.cos(a) * size * 0.6,
-      Math.sin(a) * size * 0.6,
-      size * 0.45,
-      petalColor,
-      1.4,
-    );
-  }
-  drawCircleOutline(ctx, 0, 0, size * 0.42, '#FFE066', 1.4);
-  ctx.restore();
-}
-
-function drawCrystal(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  color: string,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.beginPath();
-  ctx.moveTo(0, -size * 1.2);
-  ctx.lineTo(size * 0.65, 0);
-  ctx.lineTo(0, size * 0.7);
-  ctx.lineTo(-size * 0.65, 0);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
-  ctx.strokeStyle = INK_COLOR;
-  ctx.stroke();
-
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
   ctx.beginPath();
-  ctx.moveTo(0, -size * 1.1);
-  ctx.lineTo(size * 0.25, -size * 0.1);
-  ctx.lineTo(0, size * 0.5);
-  ctx.lineTo(-size * 0.5, 0);
-  ctx.closePath();
-  ctx.fill();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.moveTo(x - 11, y);
+  ctx.lineTo(x + 11, y);
+  ctx.moveTo(x, y - 11);
+  ctx.lineTo(x, y + 11);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -66,85 +33,115 @@ export function drawArena(
 ): void {
   const palette = BIOMES[biomeId];
 
-  // Outer biome backdrop
+  // 1. Risograph print-sheet outer backdrop + diagonal comic ink hatching
   ctx.fillStyle = palette.outerBg;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Soft decorative outer blobs
-  ctx.fillStyle = palette.outerAccent;
-  for (let i = 0; i < 16; i++) {
-    const px = (i * 173) % CANVAS_W;
-    const py = (i * 97) % CANVAS_H;
-    const r = 24 + (i % 4) * 14;
-    ctx.beginPath();
-    ctx.arc(px, py, r, 0, Math.PI * 2);
-    ctx.fill();
+  const hatch = getHatchPattern(ctx, 'rgba(20, 17, 36, 0.16)');
+  if (hatch) {
+    ctx.fillStyle = hatch;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 
-  // Biome-specific outer props around the arena border
-  for (let i = 0; i < 18; i++) {
-    const t = i / 18;
-    const ang = t * Math.PI * 2;
-    const px = CANVAS_W / 2 + Math.cos(ang) * 525;
-    const py = CANVAS_H / 2 + Math.sin(ang) * 320;
-    const sway = Math.sin(time * 2 + i) * 3;
+  // Bold graphic accent blocks in corners
+  ctx.fillStyle = palette.outerAccent;
+  for (let i = 0; i < 14; i++) {
+    const px = (i * 191) % CANVAS_W;
+    const py = (i * 113) % CANVAS_H;
+    const s = 26 + (i % 3) * 16;
+    ctx.fillRect(px - s / 2, py - s / 2, s, s);
+  }
+
+  // Biome-specific Risograph border motifs
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    const px = CANVAS_W / 2 + Math.cos(ang) * 532;
+    const py = CANVAS_H / 2 + Math.sin(ang) * 322;
+    const sway = Math.sin(time * 2.2 + i) * 3;
     const col = palette.decorColors[i % palette.decorColors.length];
 
     if (biomeId === 'meadow') {
-      drawFlower(ctx, px + sway, py, 7 + (i % 3) * 1.5, col);
+      drawComicBurst(ctx, px + sway, py, 6, 13, 6.5, col, '#00D4C8');
+      drawCircleOutline(ctx, px + sway, py, 4, '#141124', 0);
     } else if (biomeId === 'cove') {
-      // Starfish & tide ripples
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(px, py, 14 + Math.sin(time * 2 + i) * 3, 0, Math.PI * 2);
-      ctx.stroke();
-      drawStar(ctx, px + sway * 0.4, py, 5, 8, 3.5, col, INK_COLOR, 1.6);
+      ctx.save();
+      ctx.translate(px, py);
+      drawRisoPoly(
+        ctx,
+        [
+          [-10, 6],
+          [0, -10 + sway * 0.4],
+          [10, 6],
+        ],
+        col,
+        '#FFD60A',
+        2,
+      );
+      ctx.restore();
     } else if (biomeId === 'canyon') {
-      drawCrystal(ctx, px, py + sway * 0.3, 9 + (i % 3) * 2, col);
+      ctx.save();
+      ctx.translate(px, py);
+      drawRisoPoly(
+        ctx,
+        [
+          [0, -13],
+          [9, 0],
+          [0, 10],
+          [-9, 0],
+        ],
+        col,
+        '#141124',
+        2,
+      );
+      ctx.restore();
     } else {
-      // Twinkling citadel stars
-      const twinkle = 0.8 + Math.sin(time * 4 + i * 1.7) * 0.25;
-      drawGlowCircle(ctx, px, py, 18 * twinkle, col, 0.35);
-      drawStar(ctx, px, py, 4, 8 * twinkle, 3 * twinkle, col, INK_COLOR, 1.4);
+      const tw = 0.85 + Math.sin(time * 4 + i) * 0.2;
+      drawComicBurst(ctx, px, py, 4, 13 * tw, 4.5 * tw, col, '#FF3B6B');
     }
   }
 
-  // Chunky Arena Fence / Wall
+  // Print registration crosshairs in the 4 outer corners
+  const regColor = biomeId === 'citadel' ? '#00D4C8' : '#FFF8EC';
+  drawRegistrationMark(ctx, 26, 26, regColor);
+  drawRegistrationMark(ctx, CANVAS_W - 26, 26, regColor);
+  drawRegistrationMark(ctx, 26, CANVAS_H - 26, regColor);
+  drawRegistrationMark(ctx, CANVAS_W - 26, CANVAS_H - 26, regColor);
+
+  // 2. Bold Comic Panel Frame (hard offset drop shadow + thick ink border)
+  ctx.fillStyle = INK_COLOR;
+  roundRectPath(
+    ctx,
+    ARENA.x - 8,
+    ARENA.y - 8,
+    ARENA.w + 26,
+    ARENA.h + 26,
+    8,
+  );
+  ctx.fill();
+
   roundRectPath(
     ctx,
     ARENA.x - 14,
     ARENA.y - 14,
     ARENA.w + 28,
     ARENA.h + 28,
-    ARENA.radius + 8,
-  );
-  ctx.fillStyle = palette.fenceOuter;
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = INK_COLOR;
-  ctx.stroke();
-
-  roundRectPath(
-    ctx,
-    ARENA.x - 6,
-    ARENA.y - 6,
-    ARENA.w + 12,
-    ARENA.h + 12,
-    ARENA.radius + 3,
+    8,
   );
   ctx.fillStyle = palette.fenceInner;
   ctx.fill();
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = INK_COLOR;
+  ctx.stroke();
 
-  // Playable Arena Floor (clipped)
+  // 3. Playable Comic Paper Arena Floor (clipped)
   ctx.save();
-  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, ARENA.radius);
+  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, 4);
   ctx.clip();
 
   ctx.fillStyle = palette.floorA;
   ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
 
-  // Subtle checkerboard tiles
+  // Subtle print grid + halftone checkerboard
   const tile = 60;
   ctx.fillStyle = palette.floorB;
   for (let tx = ARENA.x; tx < ARENA.x + ARENA.w; tx += tile) {
@@ -157,83 +154,72 @@ export function drawArena(
     }
   }
 
-  // Soft floor ambient details (grass tufts, shells, pebbles, star runes)
-  ctx.fillStyle = palette.floorLine;
-  for (let d = 0; d < 12; d++) {
-    const dx = ARENA.x + 80 + ((d * 193) % (ARENA.w - 160));
-    const dy = ARENA.y + 70 + ((d * 137) % (ARENA.h - 140));
-    ctx.beginPath();
-    ctx.arc(dx, dy, 6 + (d % 3) * 4, 0, Math.PI * 2);
-    ctx.fill();
+  // Ben-Day halftone corner accents on floor
+  const htFloor = getHalftonePattern(ctx, palette.floorLine, 12, 2.0);
+  if (htFloor) {
+    ctx.fillStyle = htFloor;
+    ctx.fillRect(ARENA.x, ARENA.y, 120, 120);
+    ctx.fillRect(ARENA.x + ARENA.w - 120, ARENA.y + ARENA.h - 120, 120, 120);
   }
 
-  // Center arena emblem
+  // Graphic geometric center emblem
+  const cx = ARENA.x + ARENA.w / 2;
+  const cy = ARENA.y + ARENA.h / 2;
   ctx.strokeStyle = palette.floorLine;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, 96, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, 58, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 98, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h / 2, 16, 0, Math.PI * 2);
+  ctx.moveTo(cx - 125, cy);
+  ctx.lineTo(cx + 125, cy);
+  ctx.moveTo(cx, cy - 125);
+  ctx.lineTo(cx, cy + 125);
   ctx.stroke();
 
-  // Inner wall drop-shadow around the arena floor
-  ctx.strokeStyle = 'rgba(20, 12, 32, 0.18)';
-  ctx.lineWidth = 14;
-  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, ARENA.radius);
+  ctx.beginPath();
+  ctx.rect(cx - 42, cy - 42, 84, 84);
   ctx.stroke();
 
-  // Soft radial sunlit center highlight
-  const sunGrad = ctx.createRadialGradient(
-    ARENA.x + ARENA.w / 2,
-    ARENA.y + ARENA.h / 2,
-    60,
-    ARENA.x + ARENA.w / 2,
-    ARENA.y + ARENA.h / 2,
-    560,
-  );
-  sunGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-  sunGrad.addColorStop(1, 'rgba(15, 10, 25, 0.14)');
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  // Tactile paper grain over floor
+  const grain = getPaperGrainPattern(ctx);
+  if (grain) {
+    ctx.fillStyle = grain;
+    ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  }
 
-  // Gentle Wave 1 floor chalk tutorial
+  // Wave 1 chalk/ink instruction
   if (state && state.phase === 'wave' && state.wave === 1 && state.tutorial.hintAlpha > 0.02) {
     ctx.save();
-    ctx.globalAlpha = state.tutorial.hintAlpha * 0.78;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 17px Nunito, sans-serif';
+    ctx.globalAlpha = state.tutorial.hintAlpha * 0.85;
+    ctx.font = '700 16px "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
     const steerLabel =
       state.controlMode === 'mouse'
-        ? 'Yön: FARE / SÜRÜKLE  •  Atılma: TIKLA / ⚡'
-        : 'Yön: SÜRÜKLE / A-D / ◀ ▶  •  Atılma: ⚡ / BOŞLUK';
-    ctx.fillText(steerLabel, ARENA.x + ARENA.w / 2, ARENA.y + ARENA.h - 28);
+        ? 'YÖN: FARE / SÜRÜKLE  •  ATILMA: TIKLA / ⚡'
+        : 'YÖN: SÜRÜKLE / A-D / ◀ ▶  •  ATILMA: ⚡ / BOŞLUK';
+    ctx.fillStyle = biomeId === 'citadel' ? '#FFF8EC' : INK_COLOR;
+    ctx.fillText(steerLabel, cx, ARENA.y + ARENA.h - 24);
     ctx.restore();
   }
 
   ctx.restore();
 
-  // Crisp inner arena border
-  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, ARENA.radius);
-  ctx.lineWidth = 3.5;
+  // Crisp inner comic-panel border
+  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, 4);
+  ctx.lineWidth = 4;
   ctx.strokeStyle = INK_COLOR;
   ctx.stroke();
 
-  // Corner brass/crystal posts
+  // Corner print rivets
   const corners = [
-    [ARENA.x - 4, ARENA.y - 4],
-    [ARENA.x + ARENA.w + 4, ARENA.y - 4],
-    [ARENA.x - 4, ARENA.y + ARENA.h + 4],
-    [ARENA.x + ARENA.w + 4, ARENA.y + ARENA.h + 4],
+    [ARENA.x - 6, ARENA.y - 6],
+    [ARENA.x + ARENA.w + 6, ARENA.y - 6],
+    [ARENA.x - 6, ARENA.y + ARENA.h + 6],
+    [ARENA.x + ARENA.w + 6, ARENA.y + ARENA.h + 6],
   ];
-  for (const [cx, cy] of corners) {
-    drawCircleOutline(ctx, cx, cy, 11, palette.fenceInner, 3);
-    drawCircleOutline(ctx, cx, cy, 4.5, '#FFE066', 1.5);
+  for (const [rx, ry] of corners) {
+    drawRisoCircle(ctx, rx, ry, 8, '#FFF8EC', '#FF3B6B', 2.5);
   }
 }

@@ -108,9 +108,9 @@ export class GameHud {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawHero(ctx, defId, {
       x: canvas.width / 2,
-      y: canvas.height / 2 + 3,
+      y: canvas.height / 2 + 5,
       angle: 0,
-      radius: canvas.width * 0.28,
+      radius: canvas.width * 0.24,
       tier,
       showShadow: false,
     });
@@ -285,7 +285,7 @@ export class GameHud {
 
         <div class="shop-main">
           <div class="synergy-panel">
-            <div style="font-family:Fredoka,sans-serif; font-size:15px; font-weight:700;">Sinerjiler (Farklı)</div>
+            <div style="font-family:'Archivo Black',sans-serif; font-size:14px; font-weight:700;">Sinerjiler (Farklı)</div>
             ${synergies
               .map((syn) => {
                 const def = SYNERGIES[syn.id];
@@ -316,7 +316,7 @@ export class GameHud {
                   return `<div class="shop-card">
                     ${willMerge ? '<div class="merge-badge">BİRLEŞTİR!</div>' : ownedT1 === 1 ? '<div class="merge-badge" style="background:#E0F2FE;">1/3</div>' : ''}
                     <canvas width="52" height="52" data-hero="${def.id}"></canvas>
-                    <div style="font-family:Fredoka,sans-serif; font-size:16px; font-weight:700;">${def.name}</div>
+                    <div style="font-family:'Archivo Black',sans-serif; font-size:14.5px; font-weight:700;">${def.name}</div>
                     <div class="trait-pills">
                       ${def.traits
                         .map((t) => `<span class="trait-pill" style="background:${SYNERGIES[t].bgColor};">${SYNERGIES[t].icon} ${SYNERGIES[t].name}</span>`)
