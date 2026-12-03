@@ -1,0 +1,112 @@
+import type { TraitId } from '../types';
+
+export type IconName =
+  | 'coin'
+  | 'star'
+  | 'trophy'
+  | 'flame'
+  | 'dice'
+  | 'lock'
+  | 'unlock'
+  | 'crown'
+  | 'play'
+  | 'pause'
+  | 'soundOn'
+  | 'soundOff'
+  | 'musicOn'
+  | 'musicOff'
+  | 'keyboard'
+  | 'mouse'
+  | 'bolt'
+  | 'heart'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'levelUp'
+  | 'skull'
+  | 'treasure'
+  | 'home'
+  | 'refresh'
+  | 'crossroads'
+  | 'shield'
+  | 'sword'
+  | 'camp'
+  | 'spark';
+
+const INK = '#141124';
+
+function wrap(inner: string, size: number, extraClass = ''): string {
+  return `<svg class="svg-ico ${extraClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+}
+
+const ICONS: Record<IconName, string> = {
+  coin: `<circle cx="12" cy="12" r="9" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><circle cx="12" cy="12" r="5" fill="#FFF3B0" stroke="${INK}" stroke-width="1.6"/>`,
+  star: `<polygon points="12,2 15,8.6 22,9.4 16.8,14.2 18.2,21 12,17.6 5.8,21 7.2,14.2 2,9.4 9,8.6" fill="#FFD60A" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+  trophy: `<path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v4M8 20h8" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
+  flame: `<path d="M12 2c2 4 6 6 6 11a6 6 0 1 1-12 0c0-3 1.5-5.5 3.5-7.5 0 2 1.2 3 2.5 3C11 6 11.5 4 12 2Z" fill="#FF3B6B" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M12 11c1 1.5 2.5 2.5 2.5 4.5a2.5 2.5 0 1 1-5 0c0-1.5 1-2.8 2.5-4.5Z" fill="#FFD60A"/>`,
+  dice: `<rect x="3" y="3" width="18" height="18" rx="3" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2"/><circle cx="8" cy="8" r="1.6" fill="${INK}"/><circle cx="16" cy="8" r="1.6" fill="${INK}"/><circle cx="12" cy="12" r="1.6" fill="#FF3B6B"/><circle cx="8" cy="16" r="1.6" fill="${INK}"/><circle cx="16" cy="16" r="1.6" fill="${INK}"/>`,
+  lock: `<rect x="5" y="10" width="14" height="11" rx="2" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
+  unlock: `<rect x="5" y="10" width="14" height="11" rx="2" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2"/><path d="M8 10V7a4 4 0 0 1 7.6-1.6" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
+  crown: `<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18Z" fill="#FFD60A" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  play: `<polygon points="6,4 20,12 6,20" fill="${INK}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`,
+  pause: `<rect x="6" y="4" width="4" height="16" fill="${INK}"/><rect x="14" y="4" width="4" height="16" fill="${INK}"/>`,
+  soundOn: `<polygon points="4,9 9,9 14,4 14,20 9,15 4,15" fill="#00D4C8" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M17.5 8.5a5 5 0 0 1 0 7M20 6a8.5 8.5 0 0 1 0 12" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
+  soundOff: `<polygon points="4,9 9,9 14,4 14,20 9,15 4,15" fill="#CBD5E1" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/><path d="M17 9l5 6M22 9l-5 6" stroke="#FF3B6B" stroke-width="2.2" stroke-linecap="round"/>`,
+  musicOn: `<path d="M9 18V6l10-2v12" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="18" r="2.5" fill="#FFD60A" stroke="${INK}" stroke-width="2"/><circle cx="17" cy="16" r="2.5" fill="#FFD60A" stroke="${INK}" stroke-width="2"/>`,
+  musicOff: `<path d="M9 18V6l10-2v7M4 4l16 16" stroke="#FF3B6B" stroke-width="2.2" stroke-linecap="round"/><circle cx="7" cy="18" r="2.5" fill="#CBD5E1" stroke="${INK}" stroke-width="2"/>`,
+  keyboard: `<rect x="2" y="6" width="20" height="12" rx="2" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2"/><path d="M6 10h2M10 10h2M14 10h2M18 10h0M7 14h10" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
+  mouse: `<rect x="6" y="3" width="12" height="18" rx="6" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2"/><path d="M12 3v7M6 10h12" stroke="${INK}" stroke-width="2"/>`,
+  bolt: `<polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="#FFD60A" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+  heart: `<path d="M12 20.5s-7.5-4.8-9-9.2C1.7 7.6 4.5 4 8 4c2 0 3.4 1.1 4 2.4C12.6 5.1 14 4 16 4c3.5 0 6.3 3.6 5 7.3-1.5 4.4-9 9.2-9 9.2Z" fill="#FF3B6B" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+  arrowLeft: `<polygon points="16,4 6,12 16,20" fill="${INK}"/>`,
+  arrowRight: `<polygon points="8,4 18,12 8,20" fill="${INK}"/>`,
+  levelUp: `<polygon points="12,3 21,12 16,12 16,21 8,21 8,12 3,12" fill="#00D4C8" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  skull: `<circle cx="12" cy="10" r="7" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2"/><rect x="8" y="15" width="8" height="5" fill="#FFF8EC" stroke="${INK}" stroke-width="2"/><circle cx="9.5" cy="10" r="1.5" fill="${INK}"/><circle cx="14.5" cy="10" r="1.5" fill="${INK}"/>`,
+  treasure: `<rect x="3" y="8" width="18" height="12" rx="2" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><path d="M3 12h18M10 10h4v4h-4z" stroke="${INK}" stroke-width="2"/>`,
+  home: `<polygon points="12,3 3,11 6,11 6,20 18,20 18,11 21,11" fill="#FFF8EC" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  refresh: `<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  crossroads: `<path d="M12 21V9M12 9L5 4M12 9l7-5" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><polygon points="5,4 9,4 5,8" fill="#FF3B6B"/><polygon points="19,4 15,4 19,8" fill="#00D4C8"/>`,
+  shield: `<path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z" fill="#00D4C8" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  sword: `<path d="M19 3l-8 8-3-3-2 2 3 3-4 4 2 2 4-4 3 3 2-2-3-3 8-8V3Z" fill="#FFF8EC" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+  camp: `<polygon points="12,3 3,20 21,20" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><polygon points="12,11 8,20 16,20" fill="#141124"/>`,
+  spark: `<polygon points="12,2 14.5,9.5 22,12 14.5,14.5 12,22 9.5,14.5 2,12 9.5,9.5" fill="#FFD60A" stroke="${INK}" stroke-width="1.8"/>`,
+};
+
+export function svgIcon(name: IconName, size = 16): string {
+  return wrap(ICONS[name] ?? ICONS.star, size);
+}
+
+const TRAIT_SVGS: Record<TraitId, string> = {
+  vanguard: ICONS.shield,
+  ranger: `<path d="M5 19L19 5M19 5h-6M19 5v6" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8a8 8 0 0 1 10 10" stroke="#00D4C8" stroke-width="2.4" stroke-linecap="round"/>`,
+  arcane: ICONS.spark,
+  blaze: ICONS.flame,
+  frost: `<path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19" stroke="#00D4C8" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="#FFF8EC" stroke="${INK}" stroke-width="1.8"/>`,
+  gale: `<path d="M3 8h12a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h9" stroke="#00A89E" stroke-width="2.4" stroke-linecap="round"/>`,
+};
+
+export function traitIcon(id: TraitId, size = 14): string {
+  return wrap(TRAIT_SVGS[id], size);
+}
+
+const RELIC_SVGS: Record<string, string> = {
+  magnet_bell: `<path d="M7 5v8a5 5 0 0 0 10 0V5" stroke="#FF3B6B" stroke-width="3.5" stroke-linecap="round"/><path d="M5 5h4M15 5h4" stroke="${INK}" stroke-width="2.4"/>`,
+  spiky_saddle: `<polygon points="12,3 15,8 21,7 17,12 20,18 14,16 12,21 10,16 4,18 7,12 3,7 9,8" fill="#10B981" stroke="${INK}" stroke-width="1.8"/>`,
+  tail_whip: ICONS.bolt,
+  headstrong_crown: ICONS.crown,
+  lucky_clover: `<circle cx="9" cy="9" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><circle cx="15" cy="9" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><path d="M12 16v6" stroke="${INK}" stroke-width="2.2"/>`,
+  honey_pot: `<rect x="6" y="7" width="12" height="13" rx="4" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><rect x="8" y="4" width="8" height="3" fill="#FF9F1C" stroke="${INK}" stroke-width="2"/>`,
+  static_ribbon: `<path d="M3 16c4-8 6 8 9 0s5 8 9 0" stroke="#00D4C8" stroke-width="3" stroke-linecap="round"/>`,
+  prism_lens: `<polygon points="12,3 21,19 3,19" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><polygon points="12,8 16,17 8,17" fill="#00D4C8"/>`,
+  frostbite_core: TRAIT_SVGS.frost,
+  wildfire_wick: ICONS.flame,
+  turbo_boots: `<path d="M6 16h12l2-4-5-1-2-6H8v7l-2 4Z" fill="#00D4C8" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  vampiric_fang: `<polygon points="5,5 9,18 12,9 15,18 19,5" fill="#FF3B6B" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+  echo_drum: `<ellipse cx="12" cy="7" rx="8" ry="3.5" fill="#FFD60A" stroke="${INK}" stroke-width="2"/><path d="M4 7v9c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5V7" fill="#A855F7" stroke="${INK}" stroke-width="2"/>`,
+  twin_banner: `<path d="M5 3v18M5 4h13l-3 4 3 4H5" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
+  giants_biscuit: `<circle cx="12" cy="12" r="8.5" fill="#F4A261" stroke="${INK}" stroke-width="2.2"/><circle cx="9" cy="10" r="1.4" fill="${INK}"/><circle cx="14.5" cy="9" r="1.4" fill="${INK}"/><circle cx="12.5" cy="15" r="1.4" fill="${INK}"/>`,
+  golden_piggy: `<ellipse cx="12" cy="13" rx="8" ry="6.5" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><rect x="9" y="5" width="6" height="2.5" fill="${INK}"/><circle cx="16" cy="12" r="1.3" fill="${INK}"/>`,
+};
+
+export function relicIcon(id: string, size = 22): string {
+  return wrap(RELIC_SVGS[id] ?? ICONS.star, size);
+}

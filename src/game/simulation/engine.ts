@@ -47,6 +47,7 @@ export function loadPersistentData(): PersistentData {
     bestScore: 0,
     totalRuns: 0,
     victories: 0,
+    maxUnlockedDifficulty: 3,
     sfxEnabled: true,
     musicEnabled: true,
     controlMode: 'keys',
@@ -54,7 +55,12 @@ export function loadPersistentData(): PersistentData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw) as Partial<PersistentData>;
+    return {
+      ...defaults,
+      ...parsed,
+      maxUnlockedDifficulty: Math.max(3, parsed.maxUnlockedDifficulty ?? 3),
+    };
   } catch {
     return defaults;
   }
@@ -71,6 +77,7 @@ export function savePersistentData(data: PersistentData): void {
 export function createInitialRunState(
   starterId = 'meadow_scouts',
   controlMode: ControlMode = 'keys',
+  difficulty = 1,
 ): RunState {
   const starter = STARTER_SQUADS.find((s) => s.id === starterId) ?? STARTER_SQUADS[0];
 
@@ -78,14 +85,17 @@ export function createInitialRunState(
     phase: 'title',
     paused: false,
     wave: 1,
+    difficulty: clamp(difficulty, 1, 5),
     endless: false,
     biome: 'meadow',
     score: 0,
     gold: 6,
+    shopLevel: 1,
     rerollCost: 2,
     freeRerolls: 0,
     healCost: 3,
     healedThisShop: false,
+    nextWaveEliteBoost: false,
     controlMode,
 
     squad: [],
@@ -101,6 +111,7 @@ export function createInitialRunState(
     shopSlots: [],
     relicShopSlots: [],
     relicDraftOptions: [],
+    crossroadsOptions: [],
 
     enemies: [],
     projectiles: [],
@@ -109,6 +120,8 @@ export function createInitialRunState(
     particles: [],
     floatingTexts: [],
     lightningArcs: [],
+    decals: [],
+    mergeToast: null,
 
     pendingGroups: [],
     waveElapsed: 0,
@@ -158,16 +171,26 @@ export class GameEngine {
   public persistent: PersistentData;
   public callbacks: EngineCallbacks;
   public selectedStarterId = STARTER_SQUADS[0].id;
+  public selectedDifficulty = 1;
 
   constructor(callbacks: EngineCallbacks = {}) {
     this.persistent = loadPersistentData();
     this.callbacks = callbacks;
-    this.state = createInitialRunState(this.selectedStarterId, this.persistent.controlMode);
+    this.state = createInitialRunState(
+      this.selectedStarterId,
+      this.persistent.controlMode,
+      this.selectedDifficulty,
+    );
   }
 
-  public startRun(starterId: string): void {
+  public startRun(starterId: string, difficulty = this.selectedDifficulty): void {
     this.selectedStarterId = starterId;
-    this.state = createInitialRunState(starterId, this.persistent.controlMode);
+    this.selectedDifficulty = clamp(difficulty, 1, 5);
+    this.state = createInitialRunState(
+      starterId,
+      this.persistent.controlMode,
+      this.selectedDifficulty,
+    );
     this.persistent.totalRuns += 1;
     savePersistentData(this.persistent);
     this.startWave(1);
@@ -185,6 +208,8 @@ export class GameEngine {
     this.state.zones = [];
     this.state.pickups = [];
     this.state.lightningArcs = [];
+    this.state.decals = [];
+    this.state.mergeToast = null;
     this.state.pendingGroups = waveDef.groups.map((g) => ({ ...g }));
     this.state.waveElapsed = 0;
     this.state.waveTotalEnemies = waveDef.groups.reduce((s, g) => s + g.count, 0);
@@ -223,7 +248,7 @@ export class GameEngine {
     if (this.state.paused) return;
 
     if (this.state.phase === 'title') {
-      // Gentle attract-mode slither on the title background
+      // Live attract-mode risograph battle on the title background!
       const t = performance.now() * 0.001;
       const attractInput: InputState = {
         left: Math.sin(t * 0.9) > 0.35,
@@ -234,7 +259,28 @@ export class GameEngine {
         mouseActive: false,
       };
       this.state.controlMode = 'keys';
+      for (const h of this.state.squad) {
+        h.alive = true;
+        h.hp = h.maxHp;
+      }
+      if (this.state.enemies.length < 4) {
+        const angle = Math.random() * Math.PI * 2;
+        spawnEnemy(
+          this.state,
+          Math.random() < 0.3 ? 'spore_puffer' : 'slime_hopper',
+          ARENA.x + ARENA.w / 2 + Math.cos(angle) * 280,
+          ARENA.y + ARENA.h / 2 + Math.sin(angle) * 160,
+          0.7,
+          0.85,
+          0.3,
+        );
+      }
       updateSnakeMovement(this.state, attractInput, dt);
+      updateHeroesCombat(this.state, dt);
+      updateEnemies(this.state, dt);
+      updateProjectiles(this.state, dt);
+      updateZones(this.state, dt);
+      updatePickups(this.state, dt, false);
       updateVfx(this.state, dt);
       return;
     }
@@ -388,6 +434,10 @@ export class GameEngine {
     if (this.state.wave === 20 && !this.state.endless) {
       this.state.phase = 'victory';
       this.persistent.victories += 1;
+      this.persistent.maxUnlockedDifficulty = Math.min(
+        5,
+        Math.max(this.persistent.maxUnlockedDifficulty, this.state.difficulty + 1),
+      );
       savePersistentData(this.persistent);
       this.callbacks.onVictory?.();
       this.callbacks.onStateChange?.();
@@ -408,14 +458,74 @@ export class GameEngine {
       }
     }
 
+    // Crossroads event after Waves 3, 7, 12, 17
+    if ([3, 7, 12, 17].includes(this.state.wave)) {
+      this.state.crossroadsOptions = [
+        {
+          id: 'elite_rush',
+          title: 'Elit Baskın',
+          subtitle: '+6 Altın & +1 Ücretsiz Yenileme kazan, ancak sonraki dalgada daha fazla Elit gelir!',
+          accent: '#FF3B6B',
+        },
+        {
+          id: 'heal_spring',
+          title: 'Şifa Pınarı',
+          subtitle: 'Düşenleri dirilt ve tüm takıma ücretsiz +%50 Maks Can iyileşmesi sağla.',
+          accent: '#00D4C8',
+        },
+        {
+          id: 'smuggler',
+          title: 'Kaçakçı Pazarı',
+          subtitle: 'Ücretsiz +1 Dükkan Seviyesi (Sv.5 ise +5 Altın) ve +1 Ücretsiz Yenileme.',
+          accent: '#FFD60A',
+        },
+      ];
+      this.state.phase = 'crossroads';
+      this.callbacks.onStateChange?.();
+      return;
+    }
+
     this.openShop();
+  }
+
+  public chooseCrossroads(optionId: 'elite_rush' | 'heal_spring' | 'smuggler'): void {
+    if (optionId === 'elite_rush') {
+      this.state.gold += 6;
+      this.state.stats.goldEarned += 6;
+      this.state.nextWaveEliteBoost = true;
+      this.openShop();
+      this.state.freeRerolls += 1;
+    } else if (optionId === 'heal_spring') {
+      for (const h of this.state.squad) {
+        h.alive = true;
+        h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * 0.5));
+      }
+      this.openShop();
+    } else {
+      if (this.state.shopLevel < 5) {
+        this.state.shopLevel += 1;
+      } else {
+        this.state.gold += 5;
+        this.state.stats.goldEarned += 5;
+      }
+      this.openShop();
+      this.state.freeRerolls += 1;
+    }
+    this.state.crossroadsOptions = [];
+    this.callbacks.onStateChange?.();
   }
 
   public openShop(): void {
     this.state.phase = 'shop';
     this.state.healedThisShop = false;
+    // Gentle automatic shop level catch-up if player is far ahead in waves
+    const minLevelByWave =
+      this.state.wave >= 13 ? 4 : this.state.wave >= 8 ? 3 : this.state.wave >= 4 ? 2 : 1;
+    if (this.state.shopLevel < minLevelByWave) {
+      this.state.shopLevel = minLevelByWave;
+    }
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
-    this.state.shopSlots = rollHeroShop(this.state.wave + 1, this.state.shopSlots);
+    this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
     this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);
     this.callbacks.onStateChange?.();
   }

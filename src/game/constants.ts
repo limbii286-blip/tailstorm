@@ -16,7 +16,7 @@ export const TURN_SPEED = 3.55; // rad/s
 export const DASH_MULTIPLIER = 2.05;
 export const DASH_DURATION = 0.24;
 export const DASH_COOLDOWN = 3.1;
-export const SEGMENT_SPACING = 34;
+export const SEGMENT_SPACING = 36;
 export const TRAIL_SAMPLE_STEP = 3;
 
 export const INK_COLOR = '#141124';
@@ -26,6 +26,7 @@ export const HAZARD_COLOR = '#FF2A5F';
 
 export const MAX_PARTICLES = 220;
 export const MAX_FLOATING_TEXTS = 45;
+export const MAX_DECALS = 55;
 
 export function getBaseSquadCap(wave: number): number {
   if (wave <= 2) return 4;

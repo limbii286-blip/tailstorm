@@ -29,18 +29,61 @@ export function renderGame(
   // 1. Arena & Biome background
   drawArena(ctx, state.biome, time, state);
 
+  // 1.5 Floor Decals (ink splatters, scorch marks, frost cracks, slash arcs)
+  for (const d of state.decals) {
+    const a = Math.min(1, d.life / d.maxLife) * 0.42;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.angle);
+    if (d.kind === 'ink_splat') {
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius * 0.52, 0, Math.PI * 2);
+      ctx.arc(d.radius * 0.45, -d.radius * 0.2, d.radius * 0.24, 0, Math.PI * 2);
+      ctx.arc(-d.radius * 0.4, d.radius * 0.3, d.radius * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.kind === 'scorch') {
+      ctx.fillStyle = '#141124';
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (d.kind === 'frost_crack') {
+      ctx.strokeStyle = '#00D4C8';
+      ctx.lineWidth = 2.5;
+      for (let k = 0; k < 5; k++) {
+        const ang = (k / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(ang) * d.radius * 0.75, Math.sin(ang) * d.radius * 0.75);
+        ctx.stroke();
+      }
+    } else if (d.kind === 'slash_arc') {
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, d.radius, -0.8, 0.8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // 2. Friendly AoE zones (underneath entities)
   for (const z of state.zones) {
     if (!z.fromPlayer) continue;
     ctx.save();
     if (z.kind === 'fire_pool') {
-      ctx.fillStyle = 'rgba(255, 123, 84, 0.34)';
+      const flicker = 1 + Math.sin(time * 12 + z.uid) * 0.08;
+      ctx.fillStyle = 'rgba(255, 59, 107, 0.28)';
       ctx.beginPath();
-      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.arc(z.x, z.y, z.radius * flicker, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 159, 28, 0.7)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FF3B6B';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
       ctx.stroke();
+      ctx.setLineDash([]);
+      drawComicBurst(ctx, z.x, z.y, 7, z.radius * 0.48 * flicker, z.radius * 0.22, '#FFD60A', '#FF7B54');
     } else if (z.kind === 'storm_zone') {
       ctx.fillStyle = 'rgba(128, 255, 219, 0.22)';
       ctx.beginPath();
@@ -132,13 +175,14 @@ export function renderGame(
       x: h.x,
       y: h.y,
       angle: h.angle,
-      radius: isHead ? 18 : 15,
+      radius: isHead ? 20 : 17,
       tier: h.tier,
       animPhase: h.animPhase,
       attackAnim: h.attackAnimTimer,
       flash: h.flashTimer > 0,
       isHead,
       hasShield: h.hasShield,
+      showWeapon: true,
     });
   }
 
@@ -347,11 +391,12 @@ export function renderGame(
   // 11. Wave / Boss / Clear / Combo Banners
   if (state.combo >= 5 && state.phase === 'wave') {
     ctx.save();
+    drawComicBurst(ctx, ARENA.x + ARENA.w - 148, ARENA.y + 27, 6, 12, 5.5, '#FFD60A', '#FF3B6B');
     ctx.textAlign = 'right';
     ctx.font = '700 20px "Archivo Black", sans-serif';
     ctx.lineWidth = 4.5;
     ctx.strokeStyle = INK_COLOR;
-    const comboText = `🔥 x${state.combo} KOMBO!`;
+    const comboText = `x${state.combo} KOMBO!`;
     ctx.strokeText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
     ctx.fillStyle = '#FFD60A';
     ctx.fillText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);

@@ -19,6 +19,7 @@ export interface DrawHeroOptions {
   isHead?: boolean;
   hasShield?: boolean;
   showShadow?: boolean;
+  showWeapon?: boolean;
 }
 
 /**
@@ -409,6 +410,82 @@ export function drawHero(
     drawComicBurst(ctx, 0, -r - 7, 4, 7.5, 3, '#E2E8F0', '#00D4C8');
   } else if (tier === 3) {
     drawComicBurst(ctx, 0, -r - 8, 5, 9.2, 4, '#FFD60A', '#FF3B6B');
+  }
+
+  // Distinct held weapon / gear oriented along facing angle
+  if (opts.showWeapon) {
+    const recoil = atk > 0 ? Math.sin(atk * 18) * 6 : 0;
+    ctx.save();
+    ctx.rotate(opts.angle);
+    ctx.translate(r * 0.85 + recoil, r * 0.48);
+
+    if (def.id === 'bramble' || def.id === 'zephyra') {
+      // Broad comic blade / storm lance
+      drawRisoPoly(
+        ctx,
+        [
+          [-3, -2.5],
+          [14, 0],
+          [-3, 2.5],
+        ],
+        def.id === 'zephyra' ? '#00D4C8' : '#FFF8EC',
+        '#FFD60A',
+        2,
+      );
+    } else if (def.id === 'pip') {
+      // Drawn curved bow
+      ctx.beginPath();
+      ctx.arc(-2, 0, 10, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFD60A';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else if (def.id === 'ember' || def.id === 'clover' || def.id === 'nimbus' || def.id === 'solara') {
+      // Wizard / Cleric / Solar Staff
+      ctx.beginPath();
+      ctx.moveTo(-6, 3);
+      ctx.lineTo(12, -3);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      drawCircleOutline(ctx, 13, -3.5, 4.5, accFill, 1.8);
+    } else if (def.id === 'pebble') {
+      // Ice tower shield
+      drawRisoPoly(
+        ctx,
+        [
+          [-2, -8],
+          [6, -6],
+          [6, 6],
+          [-2, 8],
+        ],
+        '#00D4C8',
+        '#FFF8EC',
+        2,
+      );
+    } else if (def.id === 'sizzle' || def.id === 'glint') {
+      // Flame blaster / sniper lance
+      drawRisoPoly(
+        ctx,
+        [
+          [-4, -3],
+          [15, -1.5],
+          [15, 1.5],
+          [-4, 3],
+        ],
+        def.id === 'glint' ? '#A0C4FF' : '#FF7B54',
+        '#FFD60A',
+        1.8,
+      );
+    } else if (def.id === 'tumble') {
+      drawCircleOutline(ctx, 4, 0, 5, '#141124', 1.5);
+      drawCircleOutline(ctx, 7, -4, 2.5, '#FFD60A', 1);
+    } else if (def.id === 'kestrel') {
+      drawComicBurst(ctx, 5, 0, 4, 7, 3, '#FFD60A', '#FF3B6B');
+    }
+    ctx.restore();
   }
 
   ctx.restore();

@@ -6,6 +6,7 @@ import { GameEngine, savePersistentData } from './game/simulation/engine';
 import { getEffectiveDashCooldown } from './game/simulation/snake';
 import type { InputState } from './game/types';
 import { GameHud } from './game/ui/hud';
+import { svgIcon } from './game/ui/icons';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
@@ -19,7 +20,7 @@ app.innerHTML = `
       <button type="button" class="touch-btn" id="touch-right" aria-label="Sağa Dön">▶</button>
     </div>
     <button type="button" class="touch-btn touch-dash" id="touch-dash" aria-label="Atıl">
-      <span>⚡ ATIL</span>
+      <span>${svgIcon('bolt', 16)} ATIL</span>
       <span class="touch-dash-bar"><span class="touch-dash-fill" id="touch-dash-fill"></span></span>
     </button>
   </div>

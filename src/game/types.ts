@@ -6,6 +6,7 @@ export type GamePhase =
   | 'title'
   | 'wave'
   | 'wave_clear'
+  | 'crossroads'
   | 'relic_draft'
   | 'shop'
   | 'victory'
@@ -324,18 +325,39 @@ export interface TutorialProgress {
   hintAlpha: number;
 }
 
+export interface FloorDecal {
+  kind: 'ink_splat' | 'scorch' | 'frost_crack' | 'slash_arc';
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface CrossroadsOption {
+  id: 'elite_rush' | 'heal_spring' | 'smuggler';
+  title: string;
+  subtitle: string;
+  accent: string;
+}
+
 export interface RunState {
   phase: GamePhase;
   paused: boolean;
   wave: number;
+  difficulty: number;
   endless: boolean;
   biome: BiomeId;
   score: number;
   gold: number;
+  shopLevel: number;
   rerollCost: number;
   freeRerolls: number;
   healCost: number;
   healedThisShop: boolean;
+  nextWaveEliteBoost: boolean;
   controlMode: ControlMode;
 
   squad: HeroInstance[];
@@ -351,6 +373,7 @@ export interface RunState {
   shopSlots: ShopSlot[];
   relicShopSlots: RelicShopSlot[];
   relicDraftOptions: string[];
+  crossroadsOptions: CrossroadsOption[];
 
   enemies: EnemyInstance[];
   projectiles: Projectile[];
@@ -359,6 +382,8 @@ export interface RunState {
   particles: Particle[];
   floatingTexts: FloatingText[];
   lightningArcs: LightningArc[];
+  decals: FloorDecal[];
+  mergeToast: { text: string; tier: 2 | 3; ts: number } | null;
 
   pendingGroups: WaveSpawnGroup[];
   waveElapsed: number;
@@ -396,6 +421,7 @@ export interface PersistentData {
   bestScore: number;
   totalRuns: number;
   victories: number;
+  maxUnlockedDifficulty: number;
   sfxEnabled: boolean;
   musicEnabled: boolean;
   controlMode: ControlMode;

@@ -82,19 +82,36 @@ export function createHeroInstance(
   };
 }
 
-export function getRarityWeightsForWave(wave: number): Record<3 | 4 | 5, number> {
-  if (wave <= 2) return { 3: 88, 4: 12, 5: 0 };
-  if (wave <= 5) return { 3: 68, 4: 28, 5: 4 };
-  if (wave <= 9) return { 3: 48, 4: 38, 5: 14 };
-  if (wave <= 14) return { 3: 34, 4: 42, 5: 24 };
-  return { 3: 24, 4: 42, 5: 34 };
+export function getShopLevelUpCost(level: number): number {
+  if (level <= 1) return 4;
+  if (level === 2) return 6;
+  if (level === 3) return 8;
+  if (level === 4) return 10;
+  return 0;
+}
+
+export function getRarityOddsForShopLevel(level: number): Record<3 | 4 | 5, number> {
+  if (level <= 1) return { 3: 85, 4: 15, 5: 0 };
+  if (level === 2) return { 3: 65, 4: 30, 5: 5 };
+  if (level === 3) return { 3: 45, 4: 40, 5: 15 };
+  if (level === 4) return { 3: 30, 4: 42, 5: 28 };
+  return { 3: 18, 4: 40, 5: 42 };
+}
+
+export function upgradeShopLevel(state: RunState): boolean {
+  if (state.shopLevel >= 5) return false;
+  const cost = getShopLevelUpCost(state.shopLevel);
+  if (state.gold < cost) return false;
+  state.gold -= cost;
+  state.shopLevel += 1;
+  return true;
 }
 
 export function rollHeroShop(
-  wave: number,
+  shopLevel: number,
   existingSlots?: readonly ShopSlot[],
 ): ShopSlot[] {
-  const weights = getRarityWeightsForWave(wave);
+  const weights = getRarityOddsForShopLevel(shopLevel);
   const byCost: Record<3 | 4 | 5, typeof HEROES> = {
     3: HEROES.filter((h) => h.cost === 3),
     4: HEROES.filter((h) => h.cost === 4),
@@ -277,12 +294,12 @@ export function pickRelicDraft(state: RunState, relicId: string): boolean {
 export function rerollShop(state: RunState): boolean {
   if (state.freeRerolls > 0) {
     state.freeRerolls -= 1;
-    state.shopSlots = rollHeroShop(state.wave, state.shopSlots);
+    state.shopSlots = rollHeroShop(state.shopLevel, state.shopSlots);
     return true;
   }
   if (state.gold < state.rerollCost) return false;
   state.gold -= state.rerollCost;
-  state.shopSlots = rollHeroShop(state.wave, state.shopSlots);
+  state.shopSlots = rollHeroShop(state.shopLevel, state.shopSlots);
   return true;
 }
 

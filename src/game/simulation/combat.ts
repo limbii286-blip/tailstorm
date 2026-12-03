@@ -1,6 +1,7 @@
 import {
   ARENA,
   ENEMY_BULLET_COLOR,
+  MAX_DECALS,
   MAX_FLOATING_TEXTS,
   MAX_PARTICLES,
 } from '../constants';
@@ -74,6 +75,30 @@ export function spawnRingParticle(
     life,
     maxLife: life,
     ring: true,
+  });
+}
+
+export function spawnDecal(
+  state: RunState,
+  kind: 'ink_splat' | 'scorch' | 'frost_crack' | 'slash_arc',
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  angle = 0,
+): void {
+  if (state.decals.length >= MAX_DECALS) {
+    state.decals.shift();
+  }
+  state.decals.push({
+    kind,
+    x,
+    y,
+    radius,
+    angle,
+    color,
+    life: 5.5,
+    maxLife: 5.5,
   });
 }
 
@@ -211,7 +236,16 @@ export function updateWaveSpawning(state: RunState, dt: number): void {
   const prevElapsed = state.waveElapsed;
   state.waveElapsed += dt;
   const waveDef = getWaveDef(state.wave);
-  const eliteChance = waveDef.eliteChance ?? 0;
+  const diffMultHp = 1 + (state.difficulty - 1) * 0.22;
+  const diffMultSpd = 1 + (state.difficulty - 1) * 0.08;
+  const eliteBoost = state.nextWaveEliteBoost ? 0.35 : 0;
+  const eliteChance = Math.min(
+    0.75,
+    (waveDef.eliteChance ?? 0) + (state.difficulty - 1) * 0.06 + eliteBoost,
+  );
+  if (state.nextWaveEliteBoost && state.waveElapsed > 0.5) {
+    state.nextWaveEliteBoost = false;
+  }
 
   // Mid-wave risk-reward star/gold chest near arena center every ~14s
   if (!waveDef.isBossWave && Math.floor(prevElapsed / 14) < Math.floor(state.waveElapsed / 14)) {
@@ -244,7 +278,16 @@ export function updateWaveSpawning(state: RunState, dt: number): void {
             ? { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 130 }
             : getSafeSpawnPosition(state, group.formation, c, group.count, clusterCenter);
         const isElite = !ENEMIES[group.kind].isBoss && eliteChance > 0 && Math.random() < eliteChance;
-        spawnEnemy(state, group.kind, pos.x, pos.y, waveDef.hpScale, waveDef.speedScale, 0.55, isElite);
+        spawnEnemy(
+          state,
+          group.kind,
+          pos.x,
+          pos.y,
+          waveDef.hpScale * diffMultHp,
+          waveDef.speedScale * diffMultSpd,
+          0.55,
+          isElite,
+        );
       }
       state.pendingGroups.splice(i, 1);
     }
@@ -346,9 +389,11 @@ function handleEnemyDeath(
   state.combo += 1;
   state.comboTimer = 3.5;
   const comboMult = 1 + Math.floor(state.combo / 5) * 0.1;
-  state.score += Math.round(def.scoreValue * (enemy.isElite ? 2 : 1) * comboMult);
+  const diffScoreMult = 1 + (state.difficulty - 1) * 0.2;
+  state.score += Math.round(def.scoreValue * (enemy.isElite ? 2 : 1) * comboMult * diffScoreMult);
   callbacks?.onEnemyPop?.(enemy.isBoss);
 
+  spawnDecal(state, 'ink_splat', enemy.x, enemy.y, enemy.radius * 1.15, def.primaryColor, Math.random() * Math.PI * 2);
   spawnParticles(state, enemy.x, enemy.y, def.primaryColor, enemy.isBoss ? 34 : enemy.isElite ? 20 : 12, enemy.isBoss ? 240 : 140, enemy.isBoss ? 7 : 4.5, 0.5);
   spawnRingParticle(state, enemy.x, enemy.y, enemy.isElite ? '#FDE047' : def.primaryColor, enemy.radius * 1.8, 0.28);
 
@@ -620,6 +665,7 @@ export function fireHeroAttack(
   switch (def.attackStyle) {
     case 'spin_slash': {
       const spinRadius = (hero.tier === 1 ? 95 : hero.tier === 2 ? 124 : 148) * aoeScale;
+      spawnDecal(state, 'slash_arc', hero.x, hero.y, spinRadius * 0.72, def.primaryColor, hero.angle);
       spawnRingParticle(state, hero.x, hero.y, def.primaryColor, spinRadius, 0.25);
       spawnParticles(state, hero.x, hero.y, def.accentColor, 10, 140, 4, 0.28);
       for (const e of state.enemies) {
@@ -719,6 +765,7 @@ export function fireHeroAttack(
 
     case 'frost_pulse': {
       const r = (hero.tier === 1 ? 115 : hero.tier === 2 ? 150 : 175) * aoeScale;
+      spawnDecal(state, 'frost_crack', hero.x, hero.y, r * 0.6, '#00D4C8', hero.angle);
       spawnRingParticle(state, hero.x, hero.y, '#72EFDD', r, 0.32);
       for (const e of state.enemies) {
         if (e.hp > 0 && e.spawnDelay <= 0 && dist(hero.x, hero.y, e.x, e.y) <= r + e.radius) {
@@ -1763,6 +1810,7 @@ export function updateZones(
         }
       }
       if (triggered) {
+        spawnDecal(state, 'scorch', z.x, z.y, z.radius * 0.75, '#141124', 0);
         spawnRingParticle(state, z.x, z.y, '#FF595E', z.radius, 0.3);
         spawnParticles(state, z.x, z.y, '#FF9F1C', 14, 170, 5, 0.4);
         for (const e of state.enemies) {
@@ -1798,6 +1846,7 @@ export function updateZones(
     } else if (z.kind === 'solar_flare') {
       if (!z.triggered && z.timer >= z.duration) {
         z.triggered = true;
+        spawnDecal(state, 'scorch', z.x, z.y, z.radius * 0.75, '#FF7B54', 0);
         spawnRingParticle(state, z.x, z.y, '#FFBE0B', z.radius, 0.35);
         spawnParticles(state, z.x, z.y, '#FFF3B0', 18, 190, 5, 0.45);
         for (const e of state.enemies) {
@@ -1950,6 +1999,13 @@ export function updateVfx(state: RunState, dt: number): void {
     state.lightningArcs[i].life -= dt;
     if (state.lightningArcs[i].life <= 0) {
       state.lightningArcs.splice(i, 1);
+    }
+  }
+
+  for (let i = state.decals.length - 1; i >= 0; i--) {
+    state.decals[i].life -= dt;
+    if (state.decals[i].life <= 0) {
+      state.decals.splice(i, 1);
     }
   }
 }

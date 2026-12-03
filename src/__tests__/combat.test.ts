@@ -90,4 +90,26 @@ describe('Waves, Hero Attacks & Bosses', () => {
     expect(eliteSlime.isElite).toBe(true);
     expect(eliteSlime.maxHp).toBeGreaterThan(normalSlime.maxHp * 1.9);
   });
+
+  it('triggers crossroads after wave 3 and scales difficulty on Firtina III', () => {
+    const engine = new GameEngine();
+    engine.startRun('meadow_scouts', 3);
+    expect(engine.state.difficulty).toBe(3);
+
+    engine.startWave(3);
+    engine.state.pendingGroups = [];
+    engine.state.enemies = [];
+    engine.update(0.016, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
+    engine.state.waveClearTimer = 0.01;
+    engine.update(0.02, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
+
+    expect(engine.state.phase).toBe('crossroads');
+    expect(engine.state.crossroadsOptions).toHaveLength(3);
+
+    const goldBefore = engine.state.gold;
+    engine.chooseCrossroads('elite_rush');
+    expect(engine.state.phase).toBe('shop');
+    expect(engine.state.gold).toBe(goldBefore + 6);
+    expect(engine.state.nextWaveEliteBoost).toBe(true);
+  });
 });

@@ -189,18 +189,22 @@ export function drawArena(
     ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
   }
 
-  // Wave 1 chalk/ink instruction
+  // Wave 1 high-contrast comic ribbon tutorial
   if (state && state.phase === 'wave' && state.wave === 1 && state.tutorial.hintAlpha > 0.02) {
     ctx.save();
-    ctx.globalAlpha = state.tutorial.hintAlpha * 0.85;
-    ctx.font = '700 16px "Space Grotesk", sans-serif';
+    ctx.globalAlpha = state.tutorial.hintAlpha * 0.92;
+    ctx.font = '700 14px "Space Grotesk", sans-serif';
     ctx.textAlign = 'center';
     const steerLabel =
       state.controlMode === 'mouse'
-        ? 'YÖN: FARE / SÜRÜKLE  •  ATILMA: TIKLA / ⚡'
-        : 'YÖN: SÜRÜKLE / A-D / ◀ ▶  •  ATILMA: ⚡ / BOŞLUK';
-    ctx.fillStyle = biomeId === 'citadel' ? '#FFF8EC' : INK_COLOR;
-    ctx.fillText(steerLabel, cx, ARENA.y + ARENA.h - 24);
+        ? 'YÖN: FARE / SÜRÜKLE  •  ATILMA: TIKLA / BOŞLUK'
+        : 'YÖN: SÜRÜKLE / A-D / ◀ ▶  •  ATILMA: BOŞLUK';
+    const tw = ctx.measureText(steerLabel).width + 26;
+    roundRectPath(ctx, cx - tw / 2, ARENA.y + ARENA.h - 42, tw, 28, 4);
+    ctx.fillStyle = INK_COLOR;
+    ctx.fill();
+    ctx.fillStyle = '#FFF8EC';
+    ctx.fillText(steerLabel, cx, ARENA.y + ARENA.h - 23);
     ctx.restore();
   }
 

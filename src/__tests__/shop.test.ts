@@ -8,8 +8,10 @@ import {
   computeWaveRewardGold,
   createHeroInstance,
   getMaxSquadSize,
+  getRarityOddsForShopLevel,
   healSquadInShop,
   sellHero,
+  upgradeShopLevel,
 } from '../game/simulation/shop';
 
 describe('Shop, Merging & Synergies', () => {
@@ -114,5 +116,20 @@ describe('Shop, Merging & Synergies', () => {
     expect(state.squad[0].hp).toBeGreaterThan(40);
     expect(state.squad[1].alive).toBe(true);
     expect(healSquadInShop(state)).toBe(false); // once per shop
+  });
+
+  it('upgrades shop level up to 5 and shifts rarity odds', () => {
+    const state = createInitialRunState('meadow_scouts');
+    state.gold = 50;
+    expect(state.shopLevel).toBe(1);
+    expect(getRarityOddsForShopLevel(1)[5]).toBe(0);
+
+    expect(upgradeShopLevel(state)).toBe(true);
+    expect(state.shopLevel).toBe(2);
+    expect(state.gold).toBe(46);
+    expect(getRarityOddsForShopLevel(2)[5]).toBeGreaterThan(0);
+
+    state.shopLevel = 5;
+    expect(upgradeShopLevel(state)).toBe(false);
   });
 });
