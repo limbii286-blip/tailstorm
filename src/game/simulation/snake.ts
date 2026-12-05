@@ -218,6 +218,9 @@ export function updateSnakeMovement(
   if (state.frenzyTimer > 0) state.frenzyTimer = Math.max(0, state.frenzyTimer - dt);
   if (state.critBoostTimer > 0) state.critBoostTimer = Math.max(0, state.critBoostTimer - dt);
   if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+  if (state.ultFlashTimer > 0) state.ultFlashTimer = Math.max(0, state.ultFlashTimer - dt);
+  if (state.perfectDashTimer > 0) state.perfectDashTimer = Math.max(0, state.perfectDashTimer - dt);
+  if (state.perfectDashCooldown > 0) state.perfectDashCooldown = Math.max(0, state.perfectDashCooldown - dt);
 
   // Dash activation
   if (input.dashPressed && state.dashCooldown <= 0 && state.dashTimer <= 0) {
@@ -287,6 +290,26 @@ export function updateSnakeMovement(
     ny = maxY;
     vy = -Math.abs(vy);
     bounced = true;
+  }
+
+  // Smooth bounce off biome arena pillars
+  if (state.pillars && state.pillars.length > 0) {
+    for (const pil of state.pillars) {
+      const minD = pil.radius + 16;
+      const d = dist(nx, ny, pil.x, pil.y);
+      if (d < minD && d > 0.001) {
+        const pushX = (nx - pil.x) / d;
+        const pushY = (ny - pil.y) / d;
+        nx = pil.x + pushX * minD;
+        ny = pil.y + pushY * minD;
+        const dot = vx * pushX + vy * pushY;
+        if (dot < 0) {
+          vx -= 2 * dot * pushX;
+          vy -= 2 * dot * pushY;
+        }
+        bounced = true;
+      }
+    }
   }
 
   if (bounced) {

@@ -7,12 +7,13 @@ import {
 } from '../constants';
 import { ENEMIES } from '../data/enemies';
 import { getHeroDef, getHeroTierMultipliers } from '../data/heroes';
-import { computeSynergies, getSynergyTier } from '../data/synergies';
+import { computeSynergies, getDominantSynergy, getSynergyTier, SYNERGIES } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
 import { angleDiff, clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
 import { sampleTrailAtDistance } from './snake';
 import type {
   ActiveSynergy,
+  ArenaPillar,
   ArenaSpot,
   BiomeId,
   EnemyInstance,
@@ -28,6 +29,8 @@ export interface CombatCallbacks {
   onHeroHurt?: () => void;
   onCoin?: (combo: number) => void;
   onHeal?: () => void;
+  onPerfectDash?: () => void;
+  onUlt?: () => void;
 }
 
 export function spawnParticles(
@@ -334,10 +337,19 @@ export function damageEnemy(
   let blockedByArmor = false;
   let didCrit = Boolean(options.isCrit);
 
-  // Shadow synergy & Astral Amp crit roll
+  const owner = options.ownerHeroUid !== undefined
+    ? state.squad.find((h) => h.uid === options.ownerHeroUid)
+    : undefined;
+  const aliveHeroes = state.squad.filter((h) => h.alive);
+  const isTailOwner = Boolean(owner && aliveHeroes.length >= 2 && aliveHeroes[aliveHeroes.length - 1].uid === owner.uid);
+  const phantomBonusCrit = owner?.defId === 'phantom' ? (owner.tier >= 3 ? 1.0 : 0.28) : 0;
+
+  // Shadow synergy, Astral Amp, Tail position & Phantom crit roll
   const critChance =
     (shadowTier >= 4 ? 0.4 : shadowTier >= 2 ? 0.2 : 0) +
-    (state.critBoostTimer > 0 ? 0.3 : 0);
+    (state.critBoostTimer > 0 ? 0.3 : 0) +
+    (isTailOwner ? 0.15 : 0) +
+    phantomBonusCrit;
   if (!didCrit && critChance > 0 && Math.random() < critChance) {
     didCrit = true;
     dmg *= shadowTier >= 4 ? 2.2 : 1.75;
@@ -378,10 +390,24 @@ export function damageEnemy(
   enemy.hp -= finalDmg;
   enemy.flashTimer = 0.09;
   state.stats.damageDealt += finalDmg;
+  state.ultCharge = Math.min(100, state.ultCharge + Math.min(2.5, finalDmg * 0.035));
 
-  if (options.ownerHeroUid !== undefined) {
-    const owner = state.squad.find((h) => h.uid === options.ownerHeroUid);
-    if (owner) owner.totalDamage += finalDmg;
+  if (owner) {
+    owner.totalDamage += finalDmg;
+    // Wraith (Hayalet) innate crit lifesteal
+    if (didCrit && owner.defId === 'wraith' && owner.alive) {
+      const leechRatio = owner.tier === 3 ? 0.18 : owner.tier === 2 ? 0.12 : 0.08;
+      const heal = Math.max(3, Math.round(finalDmg * leechRatio));
+      const healTarget =
+        owner.hp < owner.maxHp
+          ? owner
+          : state.squad.filter((h) => h.alive && h.hp < h.maxHp).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? owner;
+      if (healTarget.hp < healTarget.maxHp) {
+        healTarget.hp = Math.min(healTarget.maxHp, healTarget.hp + heal);
+        spawnFloatingText(state, healTarget.x, healTarget.y - 16, `+${heal}`, '#34D399', 0.9);
+        options.callbacks?.onHeal?.();
+      }
+    }
   }
 
   if (options.applyChill || frostTier >= 2) {
@@ -433,6 +459,7 @@ function handleEnemyDeath(
   state.stats.enemiesDefeated += 1;
   state.combo += 1;
   state.comboTimer = 3.5;
+  state.ultCharge = Math.min(100, state.ultCharge + (enemy.isBoss ? 35 : enemy.isElite ? 12 : 6));
   const comboMult = 1 + Math.floor(state.combo / 5) * 0.1;
   const diffScoreMult = 1 + (state.difficulty - 1) * 0.2;
   state.score += Math.round(def.scoreValue * (enemy.isElite ? 2 : 1) * comboMult * diffScoreMult);
@@ -579,7 +606,12 @@ export function damageHero(
     return;
   }
 
-  const dmg = Math.max(1, Math.round(amount));
+  // Head position bonus: first alive hero takes 20% less damage when squad has 2+ alive
+  const aliveHeroes = state.squad.filter((h) => h.alive);
+  const isHeadArmor = aliveHeroes.length >= 2 && aliveHeroes[0].uid === hero.uid;
+  const mitigated = isHeadArmor ? amount * 0.8 : amount;
+
+  const dmg = Math.max(1, Math.round(mitigated));
   hero.hp -= dmg;
   hero.flashTimer = 0.14;
   state.cameraShake = Math.max(state.cameraShake, 5.5);
@@ -684,6 +716,13 @@ export function fireHeroAttack(
     else if (arcaneTier === 4) dmg *= 1.55;
   } else if (arcaneTier >= 2) {
     dmg *= arcaneTier === 4 ? 1.25 : 1.12;
+  }
+
+  // Middle position bonus: +12% damage aura for middle squad members
+  const aliveList = state.squad.filter((h) => h.alive);
+  const alivePos = aliveList.findIndex((h) => h.uid === hero.uid);
+  if (aliveList.length >= 3 && alivePos > 0 && alivePos < aliveList.length - 1) {
+    dmg *= 1.12;
   }
 
   const aoeScale = arcaneTier >= 2 ? 1.25 : 1;
@@ -1103,6 +1142,8 @@ export function fireHeroAttack(
     }
 
     case 'shadow_blink': {
+      spawnRingParticle(state, hero.x, hero.y, '#7C3AED', 34, 0.2);
+      spawnParticles(state, hero.x, hero.y, '#FF3B6B', 5, 90, 3.5, 0.22);
       const count = hero.tier;
       for (let i = 0; i < count; i++) {
         const ang = aimAngle + (i - (count - 1) / 2) * 0.18;
@@ -1113,8 +1154,8 @@ export function fireHeroAttack(
           kind: 'arrow',
           x: hero.x,
           y: hero.y,
-          vx: Math.cos(ang) * 510,
-          vy: Math.sin(ang) * 510,
+          vx: Math.cos(ang) * 540,
+          vy: Math.sin(ang) * 540,
           radius: 7,
           damage: dmg,
           life: 0.85,
@@ -1122,6 +1163,7 @@ export function fireHeroAttack(
           pierce: (hero.tier >= 2 ? 2 : 1) + rangerPierce,
           bouncesLeft: prismBounce,
           color: '#7C3AED',
+          glowColor: '#FF3B6B',
           hitIds: new Set(),
         });
       }
@@ -1277,8 +1319,12 @@ export function updateHeroesCombat(
 
     let speedMult = baseSpeedBonus;
     if (hero.tier === 3) speedMult += 0.4; // Clean 3-star attack speed surge!
-    if (i === lastAliveIdx && state.relics.includes('tail_whip')) {
-      speedMult += 0.45;
+    // Tail position bonus: +20% attack speed for the last alive hero in a 2+ squad
+    if (aliveIndices.length >= 2 && i === lastAliveIdx) {
+      speedMult += 0.2;
+      if (state.relics.includes('tail_whip')) {
+        speedMult += 0.45;
+      }
     }
 
     hero.attackCooldown -= dt * speedMult;
@@ -1702,6 +1748,13 @@ function updateEnemyBehavior(
     }
 
     case 'boss_snapclaw': {
+      if (!e.phase2 && e.hp < e.maxHp * 0.5) {
+        e.phase2 = true;
+        e.enraged = true;
+        e.speed *= 1.2;
+        spawnRingParticle(state, e.x, e.y, '#FF6B6B', 110, 0.4);
+        spawnFloatingText(state, e.x, e.y - 46, '2. AŞAMA! ÖFKE!', '#FFD60A', 1.4);
+      }
       e.aiTimer -= dt;
       if (e.aiState === 'chase') {
         e.x += Math.cos(toTargetAng) * spd * dt;
@@ -1710,17 +1763,18 @@ function updateEnemyBehavior(
         if (e.aiTimer <= 0) {
           if (Math.random() < 0.52) {
             e.aiState = 'windup';
-            e.aiTimer = 0.55;
+            e.aiTimer = e.phase2 ? 0.42 : 0.55;
             e.aimAngle = toTargetAng;
           } else {
-            e.aiTimer = 1.85;
-            for (let k = 0; k < 14; k++) {
+            e.aiTimer = e.phase2 ? 1.45 : 1.85;
+            const count = e.phase2 ? 18 : 14;
+            for (let k = 0; k < count; k++) {
               fireEnemyBullet(
                 state,
                 e.x,
                 e.y,
-                (k / 14) * Math.PI * 2 + e.angle,
-                195,
+                (k / count) * Math.PI * 2 + e.angle,
+                e.phase2 ? 215 : 195,
                 17,
                 'enemy_bubble',
                 8,
@@ -1734,20 +1788,32 @@ function updateEnemyBehavior(
           e.aiTimer = 0.52;
         }
       } else if (e.aiState === 'dash') {
-        e.x += Math.cos(e.aimAngle) * spd * 4.1 * dt;
-        e.y += Math.sin(e.aimAngle) * spd * 4.1 * dt;
+        e.x += Math.cos(e.aimAngle) * spd * (e.phase2 ? 4.5 : 4.1) * dt;
+        e.y += Math.sin(e.aimAngle) * spd * (e.phase2 ? 4.5 : 4.1) * dt;
         if (e.aiTimer <= 0) {
           e.aiState = 'chase';
-          e.aiTimer = 1.65;
+          e.aiTimer = e.phase2 ? 1.25 : 1.65;
+          if (e.phase2) {
+            for (let k = 0; k < 8; k++) {
+              fireEnemyBullet(state, e.x, e.y, (k / 8) * Math.PI * 2, 185, 16, 'enemy_bubble', 7);
+            }
+          }
         }
       }
       break;
     }
 
     case 'boss_pyroclast': {
+      if (!e.phase2 && e.hp < e.maxHp * 0.5) {
+        e.phase2 = true;
+        e.enraged = true;
+        e.speed *= 1.18;
+        spawnRingParticle(state, e.x, e.y, '#F97316', 110, 0.4);
+        spawnFloatingText(state, e.x, e.y - 46, '2. AŞAMA! MAGMA!', '#FFD60A', 1.4);
+      }
       // Slithers smoothly toward hero while curving
       const diff = normalizeAngle(toTargetAng - e.angle);
-      e.angle = normalizeAngle(e.angle + clamp(diff, -2.3 * dt, 2.3 * dt));
+      e.angle = normalizeAngle(e.angle + clamp(diff, -2.4 * dt, 2.4 * dt));
       e.x += Math.cos(e.angle) * spd * dt;
       e.y += Math.sin(e.angle) * spd * dt;
 
@@ -1778,9 +1844,10 @@ function updateEnemyBehavior(
 
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 1.4;
-        for (let k = -3; k <= 3; k++) {
-          fireEnemyBullet(state, e.x, e.y, e.angle + k * 0.22, 205, 18, 'enemy_orb', 8);
+        e.aiTimer = e.phase2 ? 1.1 : 1.4;
+        const fanHalf = e.phase2 ? 4 : 3;
+        for (let k = -fanHalf; k <= fanHalf; k++) {
+          fireEnemyBullet(state, e.x, e.y, e.angle + k * 0.2, e.phase2 ? 225 : 205, 18, 'enemy_orb', 8);
         }
         state.zones.push({
           uid: state.nextUid++,
@@ -1788,7 +1855,7 @@ function updateEnemyBehavior(
           kind: 'lava_pool',
           x: e.x,
           y: e.y,
-          radius: 48,
+          radius: e.phase2 ? 56 : 48,
           damage: 13,
           timer: 0,
           duration: 4.5,
@@ -1994,6 +2061,52 @@ export function updateProjectiles(
         state.projectiles.splice(i, 1);
       }
     } else {
+      // Enemy projectile vs Arena Pillars (tactical cover!)
+      let hitPillar = false;
+      for (let pi = state.pillars.length - 1; pi >= 0; pi--) {
+        const pil = state.pillars[pi];
+        const pr = pil.radius + p.radius;
+        if (distSq(p.x, p.y, pil.x, pil.y) <= pr * pr) {
+          hitPillar = true;
+          spawnParticles(state, p.x, p.y, pil.color, 4, 80, 3, 0.22);
+          if (pil.destructible) {
+            pil.hp -= p.damage;
+            if (pil.hp <= 0) {
+              spawnRingParticle(state, pil.x, pil.y, pil.color, pil.radius * 2, 0.28);
+              state.pillars.splice(pi, 1);
+            }
+          }
+          break;
+        }
+      }
+      if (hitPillar) {
+        state.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // Perfect Dash check: grazing an enemy bullet during dash!
+      const head = state.squad.find((h) => h.alive);
+      if (
+        head &&
+        state.dashTimer > 0 &&
+        state.perfectDashCooldown <= 0 &&
+        distSq(p.x, p.y, head.x, head.y) <= 38 * 38
+      ) {
+        state.perfectDashCooldown = 1.8;
+        state.perfectDashTimer = 0.45;
+        state.gold += 2;
+        state.stats.goldEarned += 2;
+        state.ultCharge = Math.min(100, state.ultCharge + 20);
+        state.critBoostTimer = Math.max(state.critBoostTimer, 2.6);
+        state.hasteTimer = Math.max(state.hasteTimer, 2.0);
+        state.hitstopTimer = Math.max(state.hitstopTimer, 0.035);
+        spawnRingParticle(state, head.x, head.y, '#00D4C8', 62, 0.32);
+        spawnFloatingText(state, head.x, head.y - 26, 'KUSURSUZ! +2g', '#00D4C8', 1.25);
+        callbacks?.onPerfectDash?.();
+        state.projectiles.splice(i, 1);
+        continue;
+      }
+
       // Enemy projectile vs alive heroes (forgiving 0.85x radius)
       let hitHero = false;
       for (const hero of state.squad) {
@@ -2415,4 +2528,332 @@ export function updateArenaSpots(
       }
     }
   }
+}
+
+export function createBiomePillars(
+  biome: BiomeId,
+  wave: number,
+  nextUid: () => number,
+): ArenaPillar[] {
+  // Keep Wave 1 completely open and beginner-friendly!
+  if (wave <= 1) return [];
+  const color =
+    biome === 'meadow'
+      ? '#52B788'
+      : biome === 'cove'
+        ? '#00B4D8'
+        : biome === 'canyon'
+          ? '#F97316'
+          : '#A855F7';
+  const hp = 85 + wave * 8;
+  const cx = ARENA.x + ARENA.w / 2;
+  const cy = ARENA.y + ARENA.h / 2;
+
+  if (biome === 'meadow') {
+    return [
+      { uid: nextUid(), x: cx - 220, y: cy, radius: 24, hp, maxHp: hp, destructible: true, color },
+      { uid: nextUid(), x: cx + 220, y: cy, radius: 24, hp, maxHp: hp, destructible: true, color },
+    ];
+  }
+  if (biome === 'cove') {
+    return [
+      { uid: nextUid(), x: cx, y: cy - 130, radius: 24, hp, maxHp: hp, destructible: true, color },
+      { uid: nextUid(), x: cx, y: cy + 130, radius: 24, hp, maxHp: hp, destructible: true, color },
+    ];
+  }
+  if (biome === 'canyon') {
+    return [
+      { uid: nextUid(), x: cx - 210, y: cy - 115, radius: 22, hp, maxHp: hp, destructible: true, color },
+      { uid: nextUid(), x: cx + 210, y: cy - 115, radius: 22, hp, maxHp: hp, destructible: true, color },
+      { uid: nextUid(), x: cx - 210, y: cy + 115, radius: 22, hp, maxHp: hp, destructible: true, color },
+      { uid: nextUid(), x: cx + 210, y: cy + 115, radius: 22, hp, maxHp: hp, destructible: true, color },
+    ];
+  }
+  // Citadel: 2 indestructible astral obelisks + 2 destructible crystals
+  return [
+    { uid: nextUid(), x: cx - 240, y: cy, radius: 22, hp: 9999, maxHp: 9999, destructible: false, color },
+    { uid: nextUid(), x: cx + 240, y: cy, radius: 22, hp: 9999, maxHp: 9999, destructible: false, color },
+  ];
+}
+
+export function triggerSynergyUlt(
+  state: RunState,
+  callbacks?: CombatCallbacks,
+): boolean {
+  if (state.ultCharge < 100 || state.phase !== 'wave') return false;
+  const head = state.squad.find((h) => h.alive);
+  if (!head) return false;
+
+  const synergies = computeSynergies(state.squad);
+  const dom = getDominantSynergy(synergies);
+  const synDef = SYNERGIES[dom];
+
+  state.ultCharge = 0;
+  state.ultFlashTimer = 0.45;
+  state.cameraShake = Math.max(state.cameraShake, 11);
+  state.hitstopTimer = Math.max(state.hitstopTimer, 0.045);
+  state.invulnTimer = Math.max(state.invulnTimer, 0.7);
+  callbacks?.onUlt?.();
+
+  spawnRingParticle(state, head.x, head.y, synDef.color, 210, 0.45);
+  spawnParticles(state, head.x, head.y, synDef.color, 26, 260, 6, 0.5);
+  spawnFloatingText(state, head.x, head.y - 34, `ULTİ: ${synDef.name.toUpperCase()}!`, '#FFD60A', 1.45);
+
+  const baseDmg = 52 + state.wave * 9;
+
+  // Clear nearby enemy projectiles for a clutch defensive feel
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const p = state.projectiles[i];
+    if (!p.fromPlayer && dist(p.x, p.y, head.x, head.y) <= 210) {
+      spawnParticles(state, p.x, p.y, synDef.color, 3, 70, 3, 0.2);
+      state.projectiles.splice(i, 1);
+    }
+  }
+
+  switch (dom) {
+    case 'blaze': {
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0) {
+          damageEnemy(state, e, baseDmg * 1.15, synergies, {
+            ownerHeroUid: head.uid,
+            isCrit: true,
+            applyBurn: true,
+            callbacks,
+          });
+        }
+      }
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: head.uid,
+          kind: 'fire_pool',
+          x: clamp(head.x + Math.cos(ang) * 95, ARENA.x + 50, ARENA.x + ARENA.w - 50),
+          y: clamp(head.y + Math.sin(ang) * 95, ARENA.y + 50, ARENA.y + ARENA.h - 50),
+          radius: 64,
+          damage: baseDmg * 0.35,
+          timer: 0,
+          duration: 3.5,
+          triggered: false,
+          tickTimer: 0.1,
+          color: '#FF7B54',
+        });
+      }
+      break;
+    }
+
+    case 'frost': {
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0) {
+          e.chillTimer = Math.max(e.chillTimer, 5.0);
+          damageEnemy(state, e, baseDmg, synergies, {
+            ownerHeroUid: head.uid,
+            applyChill: true,
+            callbacks,
+          });
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: head.uid,
+          kind: 'ice_shard',
+          x: head.x,
+          y: head.y,
+          vx: Math.cos(ang) * 420,
+          vy: Math.sin(ang) * 420,
+          radius: 8,
+          damage: baseDmg * 0.65,
+          life: 1.0,
+          maxLife: 1.0,
+          pierce: 3,
+          bouncesLeft: 1,
+          color: '#67E8F9',
+          hitIds: new Set(),
+          applyChill: true,
+        });
+      }
+      break;
+    }
+
+    case 'vanguard': {
+      for (const h of state.squad) {
+        if (!h.alive) continue;
+        h.hasShield = true;
+        const heal = Math.round(h.maxHp * 0.25);
+        h.hp = Math.min(h.maxHp, h.hp + heal);
+        spawnRingParticle(state, h.x, h.y, '#60A5FA', 38, 0.3);
+      }
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0) {
+          const ang = Math.atan2(e.y - head.y, e.x - head.x);
+          damageEnemy(state, e, baseDmg * 0.9, synergies, {
+            ownerHeroUid: head.uid,
+            knockbackX: Math.cos(ang) * 90,
+            knockbackY: Math.sin(ang) * 90,
+            callbacks,
+          });
+        }
+      }
+      break;
+    }
+
+    case 'ranger': {
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: head.uid,
+          kind: 'arrow',
+          x: head.x,
+          y: head.y,
+          vx: Math.cos(ang) * 520,
+          vy: Math.sin(ang) * 520,
+          radius: 8,
+          damage: baseDmg * 0.85,
+          life: 1.1,
+          maxLife: 1.1,
+          pierce: 4,
+          bouncesLeft: 1,
+          color: '#22C55E',
+          hitIds: new Set(),
+        });
+      }
+      state.frenzyTimer = Math.max(state.frenzyTimer, 3.0);
+      break;
+    }
+
+    case 'arcane': {
+      const targets = state.enemies.filter((e) => e.hp > 0 && e.spawnDelay <= 0).slice(0, 4);
+      for (let i = 0; i < Math.max(3, targets.length); i++) {
+        const tx = targets[i]?.x ?? ARENA.x + ARENA.w * (0.25 + i * 0.25);
+        const ty = targets[i]?.y ?? ARENA.y + ARENA.h * 0.5;
+        state.zones.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: head.uid,
+          kind: 'solar_flare',
+          x: clamp(tx, ARENA.x + 50, ARENA.x + ARENA.w - 50),
+          y: clamp(ty, ARENA.y + 50, ARENA.y + ARENA.h - 50),
+          radius: 105,
+          damage: baseDmg * 1.35,
+          timer: 0,
+          duration: 0.35,
+          triggered: false,
+          color: '#A855F7',
+        });
+      }
+      break;
+    }
+
+    case 'shadow': {
+      state.critBoostTimer = Math.max(state.critBoostTimer, 4.0);
+      const targets = state.enemies
+        .filter((e) => e.hp > 0 && e.spawnDelay <= 0)
+        .sort((a, b) => b.hp - a.hp)
+        .slice(0, 8);
+      for (const e of targets) {
+        state.lightningArcs.push({
+          points: [
+            { x: head.x, y: head.y },
+            { x: e.x, y: e.y },
+          ],
+          color: '#A855F7',
+          life: 0.28,
+          maxLife: 0.28,
+          width: 4,
+        });
+        damageEnemy(state, e, baseDmg * 1.45, synergies, {
+          ownerHeroUid: head.uid,
+          isCrit: true,
+          callbacks,
+        });
+      }
+      break;
+    }
+
+    case 'summoner': {
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        state.summons.push({
+          uid: state.nextUid++,
+          ownerHeroUid: head.uid,
+          kind: 'puppet',
+          x: clamp(head.x + Math.cos(ang) * 36, ARENA.x + 20, ARENA.x + ARENA.w - 20),
+          y: clamp(head.y + Math.sin(ang) * 36, ARENA.y + 20, ARENA.y + ARENA.h - 20),
+          vx: 0,
+          vy: 0,
+          radius: 13,
+          damage: baseDmg * 0.8,
+          life: 8.5,
+          maxLife: 8.5,
+          attackCooldown: 0.1,
+          explodeOnDeath: true,
+          color: '#14B8A6',
+        });
+        state.summons.push({
+          uid: state.nextUid++,
+          ownerHeroUid: head.uid,
+          kind: 'bee',
+          x: clamp(head.x + Math.cos(ang + 0.4) * 30, ARENA.x + 20, ARENA.x + ARENA.w - 20),
+          y: clamp(head.y + Math.sin(ang + 0.4) * 30, ARENA.y + 20, ARENA.y + ARENA.h - 20),
+          vx: 0,
+          vy: 0,
+          radius: 9,
+          damage: baseDmg * 0.42,
+          life: 8.0,
+          maxLife: 8.0,
+          attackCooldown: 0.1,
+          explodeOnDeath: true,
+          color: '#FFD60A',
+        });
+      }
+      break;
+    }
+
+    default: {
+      // Gale Hurricane Tempest
+      state.hasteTimer = Math.max(state.hasteTimer, 3.8);
+      state.frenzyTimer = Math.max(state.frenzyTimer, 3.0);
+      for (const e of state.enemies) {
+        if (e.hp > 0 && e.spawnDelay <= 0) {
+          const ang = Math.atan2(e.y - head.y, e.x - head.x);
+          damageEnemy(state, e, baseDmg, synergies, {
+            ownerHeroUid: head.uid,
+            knockbackX: Math.cos(ang) * 80,
+            knockbackY: Math.sin(ang) * 80,
+            callbacks,
+          });
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        state.projectiles.push({
+          uid: state.nextUid++,
+          fromPlayer: true,
+          ownerHeroUid: head.uid,
+          kind: 'wind_blade',
+          x: head.x,
+          y: head.y,
+          vx: Math.cos(ang) * 480,
+          vy: Math.sin(ang) * 480,
+          radius: 10,
+          damage: baseDmg * 0.75,
+          life: 0.9,
+          maxLife: 0.9,
+          pierce: 4,
+          bouncesLeft: 1,
+          color: '#34D399',
+          hitIds: new Set(),
+        });
+      }
+      break;
+    }
+  }
+  state.ultCharge = 0;
+  return true;
 }

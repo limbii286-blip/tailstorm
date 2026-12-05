@@ -19,10 +19,16 @@ app.innerHTML = `
       <button type="button" class="touch-btn" id="touch-left" aria-label="Sola Dön">◀</button>
       <button type="button" class="touch-btn" id="touch-right" aria-label="Sağa Dön">▶</button>
     </div>
-    <button type="button" class="touch-btn touch-dash" id="touch-dash" aria-label="Atıl">
-      <span>${svgIcon('bolt', 16)} ATIL</span>
-      <span class="touch-dash-bar"><span class="touch-dash-fill" id="touch-dash-fill"></span></span>
-    </button>
+    <div class="mobile-action-group">
+      <button type="button" class="touch-btn touch-ult" id="touch-ult" aria-label="Sinerji Ultisi">
+        <span>${svgIcon('spark', 15)} ULTİ</span>
+        <span class="touch-dash-bar"><span class="touch-ult-fill" id="touch-ult-fill"></span></span>
+      </button>
+      <button type="button" class="touch-btn touch-dash" id="touch-dash" aria-label="Atıl">
+        <span>${svgIcon('bolt', 16)} ATIL</span>
+        <span class="touch-dash-bar"><span class="touch-dash-fill" id="touch-dash-fill"></span></span>
+      </button>
+    </div>
   </div>
 `;
 
@@ -34,6 +40,8 @@ const touchLeftBtn = document.querySelector<HTMLButtonElement>('#touch-left')!;
 const touchRightBtn = document.querySelector<HTMLButtonElement>('#touch-right')!;
 const touchDashBtn = document.querySelector<HTMLButtonElement>('#touch-dash')!;
 const touchDashFill = document.querySelector<HTMLSpanElement>('#touch-dash-fill')!;
+const touchUltBtn = document.querySelector<HTMLButtonElement>('#touch-ult')!;
+const touchUltFill = document.querySelector<HTMLSpanElement>('#touch-ult-fill')!;
 
 function setupCanvasDpr(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -55,20 +63,22 @@ const engine = new GameEngine({
   onHeal: () => sound.playHeal(),
   onWallBounce: () => sound.playBounce(),
   onDash: () => sound.playDash(),
+  onPerfectDash: () => sound.playPerfectDash(),
+  onUlt: () => sound.playUlt(),
   onWaveStart: (_wave, isBoss) => {
-    sound.setMusicMood(isBoss, false);
+    sound.setMusicMood(isBoss, false, engine.state.biome);
     sound.playWaveStart(isBoss);
   },
   onWaveClear: () => {
-    sound.setMusicMood(false, true);
+    sound.setMusicMood(false, true, engine.state.biome);
     sound.playWaveClear();
   },
   onVictory: () => {
-    sound.setMusicMood(false, true);
+    sound.setMusicMood(false, true, engine.state.biome);
     sound.playVictory();
   },
   onGameOver: () => {
-    sound.setMusicMood(false, true);
+    sound.setMusicMood(false, true, engine.state.biome);
     sound.playGameOver();
   },
 });
@@ -77,8 +87,14 @@ sound.setPrefs(engine.persistent.sfxEnabled, engine.persistent.musicEnabled);
 
 const hud = new GameHud(uiLayer, engine, {
   onPlayClick: () => sound.unlock(),
-  onBuy: () => sound.playBuy(),
-  onMerge: (tier) => sound.playMerge(tier),
+  onBuy: () => {
+    sound.playBuy();
+    engine.saveActiveRun();
+  },
+  onMerge: (tier) => {
+    sound.playMerge(tier);
+    engine.saveActiveRun();
+  },
   onToggleAudio: () => {
     sound.setPrefs(engine.persistent.sfxEnabled, engine.persistent.musicEnabled);
     savePersistentData(engine.persistent);
@@ -89,6 +105,7 @@ const input: InputState = {
   left: false,
   right: false,
   dashPressed: false,
+  ultPressed: false,
   mouseX: CANVAS_W / 2,
   mouseY: CANVAS_H / 2,
   mouseActive: false,
@@ -97,6 +114,8 @@ const input: InputState = {
 
 let touchLeftHeld = false;
 let touchRightHeld = false;
+let prevGamepadDash = false;
+let prevGamepadUlt = false;
 const keysDown = new Set<string>();
 
 function bindHoldButton(btn: HTMLButtonElement, onChange: (held: boolean) => void): void {
@@ -137,6 +156,16 @@ const triggerDashBtn = (e: Event) => {
 touchDashBtn.addEventListener('pointerdown', triggerDashBtn);
 touchDashBtn.addEventListener('touchstart', triggerDashBtn, { passive: false });
 
+const triggerUltBtn = (e: Event) => {
+  e.preventDefault();
+  sound.unlock();
+  input.ultPressed = true;
+  touchUltBtn.classList.add('active');
+  setTimeout(() => touchUltBtn.classList.remove('active'), 160);
+};
+touchUltBtn.addEventListener('pointerdown', triggerUltBtn);
+touchUltBtn.addEventListener('touchstart', triggerUltBtn, { passive: false });
+
 window.addEventListener('keydown', (e) => {
   sound.unlock();
   const code = e.code;
@@ -145,6 +174,10 @@ window.addEventListener('keydown', (e) => {
   if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyW' || code === 'ArrowUp') {
     input.dashPressed = true;
     if (engine.state.phase === 'wave') e.preventDefault();
+  }
+  if ((code === 'KeyQ' || code === 'KeyE') && engine.state.phase === 'wave') {
+    input.ultPressed = true;
+    e.preventDefault();
   }
   if (code === 'KeyM' && engine.state.phase === 'wave') {
     engine.setControlMode(engine.state.controlMode === 'keys' ? 'mouse' : 'keys');
@@ -170,11 +203,19 @@ canvas.addEventListener('mousemove', (e) => {
   input.mouseActive = true;
 });
 
-canvas.addEventListener('mousedown', () => {
+canvas.addEventListener('mousedown', (e) => {
   sound.unlock();
+  if (e.button === 2 && engine.state.phase === 'wave') {
+    input.ultPressed = true;
+    return;
+  }
   if (engine.state.controlMode === 'mouse' && engine.state.phase === 'wave') {
     input.dashPressed = true;
   }
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  if (engine.state.phase === 'wave') e.preventDefault();
 });
 
 canvas.addEventListener(
@@ -215,17 +256,42 @@ const endCanvasTouch = () => {
 canvas.addEventListener('touchend', endCanvasTouch);
 canvas.addEventListener('touchcancel', endCanvasTouch);
 
+function pollGamepad(): { left: boolean; right: boolean } {
+  let gpLeft = false;
+  let gpRight = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad) continue;
+    const axisX = pad.axes[0] ?? 0;
+    if (axisX < -0.25 || pad.buttons[14]?.pressed) gpLeft = true;
+    if (axisX > 0.25 || pad.buttons[15]?.pressed) gpRight = true;
+
+    const dashBtn = Boolean(pad.buttons[0]?.pressed || pad.buttons[2]?.pressed);
+    if (dashBtn && !prevGamepadDash) input.dashPressed = true;
+    prevGamepadDash = dashBtn;
+
+    const ultBtn = Boolean(pad.buttons[1]?.pressed || pad.buttons[3]?.pressed || pad.buttons[5]?.pressed);
+    if (ultBtn && !prevGamepadUlt) input.ultPressed = true;
+    prevGamepadUlt = ultBtn;
+    break;
+  }
+  return { left: gpLeft, right: gpRight };
+}
+
 let lastTime = performance.now();
 
 function frame(now: number): void {
   const dt = (now - lastTime) / 1000;
   lastTime = now;
 
-  input.left = keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchLeftHeld;
-  input.right = keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchRightHeld;
+  const gp = pollGamepad();
+  input.left = keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchLeftHeld || gp.left;
+  input.right = keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchRightHeld || gp.right;
 
   engine.update(dt, input);
+  sound.setIntensity(engine.state.combo);
   input.dashPressed = false;
+  input.ultPressed = false;
 
   renderGame(ctx, engine.state, now / 1000);
   hud.render();
@@ -242,6 +308,10 @@ function frame(now: number): void {
         : Math.max(0, 100 - (engine.state.dashCooldown / cd) * 100);
     touchDashFill.style.width = `${pct}%`;
     touchDashBtn.classList.toggle('ready', engine.state.dashCooldown <= 0);
+
+    const ultPct = Math.min(100, Math.max(0, engine.state.ultCharge));
+    touchUltFill.style.width = `${ultPct}%`;
+    touchUltBtn.classList.toggle('ready', ultPct >= 100);
   }
 
   requestAnimationFrame(frame);

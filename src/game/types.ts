@@ -402,6 +402,17 @@ export interface ArenaSpot {
   activeTimer: number;
 }
 
+export interface ArenaPillar {
+  uid: number;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  destructible: boolean;
+  color: string;
+}
+
 export interface CrossroadsOption {
   id: 'elite_rush' | 'heal_spring' | 'smuggler';
   title: string;
@@ -435,6 +446,10 @@ export interface RunState {
   frenzyTimer: number;
   critBoostTimer: number;
   invulnTimer: number;
+  ultCharge: number;
+  ultFlashTimer: number;
+  perfectDashTimer: number;
+  perfectDashCooldown: number;
 
   relics: string[];
   shopSlots: ShopSlot[];
@@ -445,6 +460,7 @@ export interface RunState {
   enemies: EnemyInstance[];
   summons: SummonInstance[];
   arenaSpots: ArenaSpot[];
+  pillars: ArenaPillar[];
   projectiles: Projectile[];
   zones: HazardZone[];
   pickups: Pickup[];
@@ -480,6 +496,7 @@ export interface InputState {
   left: boolean;
   right: boolean;
   dashPressed: boolean;
+  ultPressed?: boolean;
   mouseX: number;
   mouseY: number;
   mouseActive: boolean;

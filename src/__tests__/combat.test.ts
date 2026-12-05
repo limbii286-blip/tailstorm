@@ -5,9 +5,11 @@ import { computeSynergies } from '../game/data/synergies';
 import { getWaveDef } from '../game/data/waves';
 import {
   createBiomeArenaSpots,
+  createBiomePillars,
   damageEnemy,
   fireHeroAttack,
   spawnEnemy,
+  triggerSynergyUlt,
   updateArenaSpots,
   updateEnemies,
   updateProjectiles,
@@ -147,5 +149,29 @@ describe('Waves, Hero Attacks & Bosses', () => {
     expect(unlocked.some((a) => a.id === 'shadow_dancer')).toBe(true);
     expect(unlocked.some((a) => a.id === 'rich_tail')).toBe(true);
     expect(unlocked.some((a) => a.id === 'shop_tycoon')).toBe(true);
+  });
+
+  it('triggers wraith crit lifesteal, head armor, synergy ult, and biome pillars', () => {
+    const state = createInitialRunState('meadow_scouts');
+    // Wraith crit lifesteal
+    const wraith = createHeroInstance(state.nextUid++, 'wraith', 2, state);
+    wraith.hp = Math.floor(wraith.maxHp * 0.5);
+    const beforeHeal = wraith.hp;
+    state.squad.push(wraith);
+    const dummy = spawnEnemy(state, 'shield_crab', 450, 350, 10, 1, 0);
+    damageEnemy(state, dummy, 100, [], { ownerHeroUid: wraith.uid, isCrit: true });
+    expect(wraith.hp).toBeGreaterThan(beforeHeal);
+
+    // Synergy Ult triggers cleanly at 100% charge
+    state.phase = 'wave';
+    state.ultCharge = 100;
+    const fired = triggerSynergyUlt(state);
+    expect(fired).toBe(true);
+    expect(state.ultCharge).toBe(0);
+    expect(state.ultFlashTimer).toBeGreaterThan(0);
+
+    // Biome pillars spawn on wave 2+ and stay empty on wave 1
+    expect(createBiomePillars('meadow', 1, () => state.nextUid++)).toHaveLength(0);
+    expect(createBiomePillars('canyon', 12, () => state.nextUid++).length).toBeGreaterThan(0);
   });
 });

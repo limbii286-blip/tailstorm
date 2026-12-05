@@ -8,9 +8,11 @@ import { clamp } from '../rng';
 import type { ControlMode, InputState, PersistentData, RunState } from '../types';
 import {
   createBiomeArenaSpots,
+  createBiomePillars,
   spawnEnemy,
   spawnParticles,
   spawnRingParticle,
+  triggerSynergyUlt,
   updateArenaSpots,
   updateEnemies,
   updateHeroesCombat,
@@ -34,6 +36,7 @@ import {
 import { initSnakePositions, updateSnakeMovement } from './snake';
 
 const STORAGE_KEY = 'tailstorm_save_v1';
+const RUN_SAVE_KEY = 'tailstorm_active_run_v1';
 
 export interface EngineCallbacks extends CombatCallbacks {
   onWallBounce?: (x: number, y: number, angle: number) => void;
@@ -120,6 +123,10 @@ export function createInitialRunState(
     frenzyTimer: 0,
     critBoostTimer: 0,
     invulnTimer: 0,
+    ultCharge: 0,
+    ultFlashTimer: 0,
+    perfectDashTimer: 0,
+    perfectDashCooldown: 0,
 
     relics: [],
     shopSlots: [],
@@ -130,6 +137,7 @@ export function createInitialRunState(
     enemies: [],
     summons: [],
     arenaSpots: [],
+    pillars: [],
     projectiles: [],
     zones: [],
     pickups: [],
@@ -226,6 +234,11 @@ export class GameEngine {
       waveDef.biome,
       () => this.state.nextUid++,
     );
+    this.state.pillars = createBiomePillars(
+      waveDef.biome,
+      waveNum,
+      () => this.state.nextUid++,
+    );
     this.state.projectiles = [];
     this.state.zones = [];
     this.state.pickups = [];
@@ -262,6 +275,7 @@ export class GameEngine {
       0,
     );
 
+    this.saveActiveRun();
     this.callbacks.onWaveStart?.(waveNum, waveDef.isBossWave);
     this.callbacks.onStateChange?.();
   }
@@ -413,6 +427,9 @@ export class GameEngine {
     });
 
     if (this.state.phase === 'wave') {
+      if (input.ultPressed) {
+        triggerSynergyUlt(this.state, this.callbacks);
+      }
       updateWaveSpawning(this.state, dt);
       updateArenaSpots(this.state, dt, this.callbacks);
       updateHeroesCombat(this.state, dt, this.callbacks);
@@ -488,6 +505,7 @@ export class GameEngine {
     // Wave 20 victory!
     if (this.state.wave === 20 && !this.state.endless) {
       this.state.phase = 'victory';
+      this.clearSavedRun();
       this.persistent.victories += 1;
       this.persistent.maxUnlockedDifficulty = Math.min(
         5,
@@ -509,6 +527,7 @@ export class GameEngine {
       if (options.length > 0) {
         this.state.relicDraftOptions = options;
         this.state.phase = 'relic_draft';
+        this.saveActiveRun();
         this.checkAchievements();
         this.callbacks.onStateChange?.();
         return;
@@ -538,6 +557,7 @@ export class GameEngine {
         },
       ];
       this.state.phase = 'crossroads';
+      this.saveActiveRun();
       this.checkAchievements();
       this.callbacks.onStateChange?.();
       return;
@@ -570,6 +590,7 @@ export class GameEngine {
       this.state.freeRerolls += 1;
     }
     this.state.crossroadsOptions = [];
+    this.saveActiveRun();
     this.callbacks.onStateChange?.();
   }
 
@@ -585,8 +606,116 @@ export class GameEngine {
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
     this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
     this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);
+    this.saveActiveRun();
     this.checkAchievements();
     this.callbacks.onStateChange?.();
+  }
+
+  public saveActiveRun(): void {
+    try {
+      const s = this.state;
+      if (s.phase === 'title' || s.phase === 'victory' || s.phase === 'gameover') return;
+      const snapshot = {
+        selectedStarterId: this.selectedStarterId,
+        phase: s.phase === 'wave' || s.phase === 'wave_clear' ? 'wave' : s.phase,
+        wave: s.wave,
+        difficulty: s.difficulty,
+        endless: s.endless,
+        biome: s.biome,
+        score: s.score,
+        gold: s.gold,
+        shopLevel: s.shopLevel,
+        freeRerolls: s.freeRerolls,
+        healedThisShop: s.healedThisShop,
+        nextWaveEliteBoost: s.nextWaveEliteBoost,
+        ultCharge: s.ultCharge,
+        squad: s.squad,
+        relics: s.relics,
+        shopSlots: s.shopSlots,
+        relicShopSlots: s.relicShopSlots,
+        relicDraftOptions: s.relicDraftOptions,
+        crossroadsOptions: s.crossroadsOptions,
+        stats: s.stats,
+        nextUid: s.nextUid,
+      };
+      localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  public getSavedRunSummary(): { wave: number; difficulty: number; gold: number; squadSize: number } | null {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) return null;
+      const snap = JSON.parse(raw);
+      if (!snap || typeof snap.wave !== 'number' || !Array.isArray(snap.squad) || snap.squad.length === 0) {
+        return null;
+      }
+      return {
+        wave: snap.wave,
+        difficulty: snap.difficulty ?? 1,
+        gold: snap.gold ?? 0,
+        squadSize: snap.squad.length,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  public resumeSavedRun(): boolean {
+    try {
+      const raw = localStorage.getItem(RUN_SAVE_KEY);
+      if (!raw) return false;
+      const snap = JSON.parse(raw);
+      if (!snap || !Array.isArray(snap.squad) || snap.squad.length === 0) return false;
+
+      this.selectedStarterId = snap.selectedStarterId ?? this.selectedStarterId;
+      this.selectedDifficulty = clamp(snap.difficulty ?? 1, 1, 5);
+      this.state = createInitialRunState(
+        this.selectedStarterId,
+        this.persistent.controlMode,
+        this.selectedDifficulty,
+      );
+      const s = this.state;
+      s.wave = snap.wave;
+      s.endless = Boolean(snap.endless);
+      s.biome = snap.biome ?? s.biome;
+      s.score = snap.score ?? 0;
+      s.gold = snap.gold ?? 6;
+      s.shopLevel = snap.shopLevel ?? 1;
+      s.freeRerolls = snap.freeRerolls ?? 0;
+      s.healedThisShop = Boolean(snap.healedThisShop);
+      s.nextWaveEliteBoost = Boolean(snap.nextWaveEliteBoost);
+      s.ultCharge = snap.ultCharge ?? 0;
+      s.squad = snap.squad;
+      s.relics = Array.isArray(snap.relics) ? snap.relics : [];
+      s.shopSlots = Array.isArray(snap.shopSlots) ? snap.shopSlots : [];
+      s.relicShopSlots = Array.isArray(snap.relicShopSlots) ? snap.relicShopSlots : [];
+      s.relicDraftOptions = Array.isArray(snap.relicDraftOptions) ? snap.relicDraftOptions : [];
+      s.crossroadsOptions = Array.isArray(snap.crossroadsOptions) ? snap.crossroadsOptions : [];
+      if (snap.stats) s.stats = { ...s.stats, ...snap.stats };
+      s.nextUid = Math.max(s.nextUid, snap.nextUid ?? 100);
+      refreshSquadStats(s);
+
+      if (snap.phase === 'shop' || snap.phase === 'crossroads' || snap.phase === 'relic_draft') {
+        s.phase = snap.phase;
+        this.callbacks.onStateChange?.();
+      } else {
+        this.startWave(s.wave);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public clearSavedRun(): void {
+    try {
+      localStorage.removeItem(RUN_SAVE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   public continueEndless(): void {
@@ -596,6 +725,7 @@ export class GameEngine {
 
   public triggerGameOver(): void {
     this.state.phase = 'gameover';
+    this.clearSavedRun();
     if (this.state.wave > this.persistent.bestWave) {
       this.persistent.bestWave = this.state.wave;
     }

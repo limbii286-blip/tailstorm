@@ -12,7 +12,7 @@ import type { RunState } from '../types';
 import { drawArena } from './arena';
 import { drawHero } from './characters';
 import { drawEnemy } from './enemies';
-import { drawCircleOutline, drawComicBurst, drawRisoCircle, drawRisoPoly } from './palette';
+import { drawCircleOutline, drawComicBurst, drawGlowCircle, drawRisoCircle, drawRisoPoly } from './palette';
 
 export function renderGame(
   ctx: CanvasRenderingContext2D,
@@ -28,12 +28,12 @@ export function renderGame(
     ctx.translate(sx, sy);
   }
 
-  // 1. Arena & Biome background
+  // 1. Night Temple Courtyard Arena
   drawArena(ctx, state.biome, time, state);
 
-  // 1.5 Floor Decals (ink splatters, scorch marks, frost cracks, slash arcs)
+  // 1.5 Floor Decals (ink brush splatters, scorch marks, frost cracks, slash arcs)
   for (const d of state.decals) {
-    const a = Math.min(1, d.life / d.maxLife) * 0.42;
+    const a = Math.min(1, d.life / d.maxLife) * 0.45;
     ctx.save();
     ctx.globalAlpha = a;
     ctx.translate(d.x, d.y);
@@ -46,13 +46,13 @@ export function renderGame(
       ctx.arc(-d.radius * 0.4, d.radius * 0.3, d.radius * 0.2, 0, Math.PI * 2);
       ctx.fill();
     } else if (d.kind === 'scorch') {
-      ctx.fillStyle = '#141124';
+      ctx.fillStyle = '#090714';
       ctx.beginPath();
       ctx.arc(0, 0, d.radius * 0.65, 0, Math.PI * 2);
       ctx.fill();
     } else if (d.kind === 'frost_crack') {
-      ctx.strokeStyle = '#00D4C8';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#72EFDD';
+      ctx.lineWidth = 2.2;
       for (let k = 0; k < 5; k++) {
         const ang = (k / 5) * Math.PI * 2;
         ctx.beginPath();
@@ -70,7 +70,7 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 1.7 Interactive Biome Arena Spots
+  // 1.7 Interactive Shrine Spots
   for (const spot of state.arenaSpots) {
     ctx.save();
     const ready = spot.cooldown <= 0;
@@ -79,30 +79,64 @@ export function renderGame(
     const isWarning = isLava && spot.activeTimer > 1.2;
     const spotCol =
       spot.kind === 'wind_gust'
-        ? '#00D4C8'
+        ? '#72EFDD'
         : spot.kind === 'tide_spring'
-          ? '#22C55E'
+          ? '#34D399'
           : spot.kind === 'lava_vent'
-            ? '#FF3B6B'
-            : '#FFD60A';
+            ? '#FF4D5A'
+            : '#FFD166';
 
-    ctx.globalAlpha = isLava ? (isErupting ? 0.65 : isWarning ? 0.45 : 0.25) : ready ? 0.55 : 0.18;
+    if (ready || isErupting) {
+      drawGlowCircle(ctx, spot.x, spot.y, spot.radius * 1.45, spotCol, 0.25);
+    }
+    ctx.globalAlpha = isLava ? (isErupting ? 0.72 : isWarning ? 0.45 : 0.22) : ready ? 0.65 : 0.16;
     ctx.beginPath();
     ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
     ctx.fillStyle = spotCol;
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK_COLOR;
-    ctx.setLineDash(ready || isWarning ? [] : [6, 5]);
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#FFF5E4';
+    ctx.setLineDash(ready || isWarning ? [] : [5, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (ready && !isLava) {
-      drawComicBurst(ctx, spot.x, spot.y, 6, 13, 6, spotCol, INK_COLOR);
+      drawComicBurst(ctx, spot.x, spot.y, 6, 12, 5.5, spotCol, INK_COLOR);
     } else if (isErupting) {
-      drawComicBurst(ctx, spot.x, spot.y, 8, spot.radius * 0.85, spot.radius * 0.4, '#FFD60A', '#FF3B6B');
+      drawComicBurst(ctx, spot.x, spot.y, 8, spot.radius * 0.85, spot.radius * 0.4, '#FFD166', '#FF4D5A');
     }
     ctx.restore();
+  }
+
+  // 1.8 Stone Shrine Lantern Pillars (tactical cover)
+  if (state.pillars && state.pillars.length > 0) {
+    for (const pil of state.pillars) {
+      ctx.save();
+      drawGlowCircle(ctx, pil.x, pil.y, pil.radius * 1.9, pil.color, 0.22);
+      ctx.fillStyle = 'rgba(6, 5, 14, 0.55)';
+      ctx.beginPath();
+      ctx.arc(pil.x + 3, pil.y + 4, pil.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Stone pedestal octagon
+      drawCircleOutline(ctx, pil.x, pil.y, pil.radius, '#252942', 2.8, INK_COLOR);
+      // Glowing paper lantern core
+      drawCircleOutline(ctx, pil.x, pil.y, pil.radius * 0.56, pil.color, 2, INK_COLOR);
+      ctx.fillStyle = '#FFF3C4';
+      ctx.beginPath();
+      ctx.arc(pil.x, pil.y, pil.radius * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (pil.destructible && pil.hp < pil.maxHp) {
+        const ratio = Math.max(0, pil.hp / pil.maxHp);
+        ctx.strokeStyle = '#FFD166';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pil.x, pil.y, pil.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   // 2. Friendly AoE zones (underneath entities)
@@ -111,45 +145,46 @@ export function renderGame(
     ctx.save();
     if (z.kind === 'fire_pool') {
       const flicker = 1 + Math.sin(time * 12 + z.uid) * 0.08;
-      ctx.fillStyle = 'rgba(255, 59, 107, 0.28)';
+      ctx.fillStyle = 'rgba(255, 77, 90, 0.28)';
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius * flicker, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FF3B6B';
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#FF6B35';
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([6, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawComicBurst(ctx, z.x, z.y, 7, z.radius * 0.48 * flicker, z.radius * 0.22, '#FFD60A', '#FF7B54');
+      drawComicBurst(ctx, z.x, z.y, 7, z.radius * 0.45 * flicker, z.radius * 0.2, '#FFD166', '#FF4D5A');
     } else if (z.kind === 'storm_zone') {
-      ctx.fillStyle = 'rgba(128, 255, 219, 0.22)';
+      ctx.fillStyle = 'rgba(114, 239, 221, 0.2)';
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#80FFDB';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#72EFDD';
+      ctx.lineWidth = 2.4;
       ctx.setLineDash([8, 6]);
       ctx.stroke();
     } else if (z.kind === 'solar_flare') {
       const t = Math.min(1, z.timer / z.duration);
-      ctx.fillStyle = `rgba(255, 190, 11, ${0.15 + t * 0.28})`;
+      ctx.fillStyle = `rgba(255, 209, 102, ${0.15 + t * 0.3})`;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius * t, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FFBE0B';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#FFD166';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.stroke();
     } else if (z.kind === 'ember_mine') {
       const pulse = 1 + Math.sin(time * 8 + z.uid) * 0.14;
-      drawCircleOutline(ctx, z.x, z.y, 11 * pulse, '#FF595E', 2.2);
-      drawCircleOutline(ctx, z.x, z.y, 5, '#FFE066', 1.4);
+      drawGlowCircle(ctx, z.x, z.y, 24 * pulse, '#FF4D5A', 0.3);
+      drawCircleOutline(ctx, z.x, z.y, 10 * pulse, '#FF4D5A', 2);
+      drawCircleOutline(ctx, z.x, z.y, 4.5, '#FFD166', 1.2);
     }
     ctx.restore();
   }
 
-  // 3. Snake Ribbon / Tether following the curved trail between alive heroes
+  // 3. Glowing Festival Lantern Dragon Spine Ribbon
   const aliveHeroes = state.squad.filter((h) => h.alive);
   if (aliveHeroes.length >= 2) {
     const ribbonPts =
@@ -161,46 +196,77 @@ export function renderGame(
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       const hasStatic = state.relics.includes('static_ribbon');
+
+      // Outer warm dragon spirit aura
       ctx.beginPath();
       ctx.moveTo(ribbonPts[0].x, ribbonPts[0].y);
       for (let i = 1; i < ribbonPts.length; i++) {
         ctx.lineTo(ribbonPts[i].x, ribbonPts[i].y);
       }
-      ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = hasStatic ? 12 : 10;
+      ctx.strokeStyle = hasStatic ? 'rgba(56, 189, 248, 0.32)' : 'rgba(255, 77, 90, 0.35)';
+      ctx.lineWidth = 22;
       ctx.stroke();
 
-      ctx.strokeStyle = hasStatic ? '#22D3EE' : '#FFE8A3';
-      ctx.lineWidth = hasStatic ? 6 : 5;
+      // Crimson silk body
+      ctx.strokeStyle = hasStatic ? '#0EA5E9' : '#D93848';
+      ctx.lineWidth = 11;
       ctx.stroke();
+
+      // Inner gold festival embroidery thread
+      ctx.strokeStyle = hasStatic ? '#E0F2FE' : '#FFD166';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Flowing golden dragon tail tassel behind the last hero
+      const tailEnd = ribbonPts[ribbonPts.length - 1];
+      const tailPrev = ribbonPts[Math.max(0, ribbonPts.length - 2)];
+      const tailAng = Math.atan2(tailEnd.y - tailPrev.y, tailEnd.x - tailPrev.x);
+      const sway = Math.sin(time * 9) * 0.28;
+      ctx.strokeStyle = '#FFD166';
+      ctx.lineWidth = 3;
+      for (const offset of [-0.25, 0, 0.25]) {
+        ctx.beginPath();
+        ctx.moveTo(tailEnd.x, tailEnd.y);
+        ctx.lineTo(
+          tailEnd.x + Math.cos(tailAng + offset + sway) * 20,
+          tailEnd.y + Math.sin(tailAng + offset + sway) * 20,
+        );
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
 
-  // 4. Pickups (Risograph coins, hearts & comic stars)
+  // 4. Pickups (Glowing Spirit Orbs / Kitsunebi)
   for (const p of state.pickups) {
     const bobY = p.y + Math.sin(p.bobPhase) * 3;
     if (p.kind === 'gold') {
-      drawRisoCircle(ctx, p.x, bobY, 8, '#FFD60A', '#FF3B6B', 2.2);
+      drawGlowCircle(ctx, p.x, bobY, 18, '#FFD166', 0.32);
+      drawRisoCircle(ctx, p.x, bobY, 7.5, '#FFD166', '#FF4D5A', 2);
     } else if (p.kind === 'heart') {
-      drawRisoCircle(ctx, p.x, bobY, 9.5, '#00D4C8', '#FF3B6B', 2.2);
+      drawGlowCircle(ctx, p.x, bobY, 20, '#34D399', 0.35);
+      drawRisoCircle(ctx, p.x, bobY, 9, '#34D399', '#00D4C8', 2);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(p.x - 4, bobY - 1.5, 8, 3);
       ctx.fillRect(p.x - 1.5, bobY - 4, 3, 8);
     } else {
-      drawComicBurst(ctx, p.x, bobY, 5, 11, 5, '#FFD60A', '#00D4C8');
+      drawGlowCircle(ctx, p.x, bobY, 22, '#FFD166', 0.4);
+      drawComicBurst(ctx, p.x, bobY, 5, 11, 5, '#FFD166', '#FF4D5A');
     }
   }
 
-  // 5. Enemies
+  // 5. Enemies (Yokai)
   for (const e of state.enemies) {
     drawEnemy(ctx, e, time);
   }
 
-  // 5.5 Friendly Summons (Puppet, Bee, Armored Turret)
+  // 5.5 Friendly Spirit Summons
   for (const sm of state.summons) {
     ctx.save();
     ctx.translate(sm.x, sm.y);
+    drawGlowCircle(ctx, 0, 0, sm.radius * 2, sm.color, 0.24);
     if (sm.kind === 'turret') {
       drawRisoPoly(
         ctx,
@@ -210,23 +276,23 @@ export function renderGame(
           [12, 12],
           [-12, 12],
         ],
-        '#0284C7',
-        '#00D4C8',
+        '#0EA5E9',
+        '#FFD166',
         2.4,
       );
-      drawCircleOutline(ctx, 0, 0, 5, '#FFD60A', 1.8);
+      drawCircleOutline(ctx, 0, 0, 5, '#FFD166', 1.8);
     } else if (sm.kind === 'puppet') {
-      drawRisoCircle(ctx, 0, 0, sm.radius, '#14B8A6', '#FFD60A', 2.2);
+      drawRisoCircle(ctx, 0, 0, sm.radius, '#14B8A6', '#FFD166', 2.2);
       drawCircleOutline(ctx, -3, -2, 2, '#FFFFFF', 1);
       drawCircleOutline(ctx, 3, -2, 2, '#FFFFFF', 1);
     } else {
       const buzz = Math.sin(time * 24 + sm.uid) * 2;
-      drawRisoCircle(ctx, 0, buzz, sm.radius, '#FFD60A', '#141124', 2);
+      drawRisoCircle(ctx, 0, buzz, sm.radius, '#FFD166', '#FF4D5A', 2);
     }
     ctx.restore();
   }
 
-  // 6. Dash ghosts + Hero Squad (drawn tail-to-head so Head stands on top)
+  // 6. Dash ghosts + Lantern Dragon Squad (drawn tail-to-head so Dragon Head stands on top)
   for (const g of state.dashGhosts) {
     ctx.save();
     ctx.globalAlpha = g.alpha;
@@ -243,6 +309,15 @@ export function renderGame(
   for (let i = aliveHeroes.length - 1; i >= 0; i--) {
     const h = aliveHeroes[i];
     const isHead = i === 0;
+    // Warm festival lantern halo under every dragon segment!
+    drawGlowCircle(
+      ctx,
+      h.x,
+      h.y,
+      isHead ? 42 : 30,
+      isHead ? '#FFD166' : '#FF8FA3',
+      isHead ? 0.34 : 0.2,
+    );
     drawHero(ctx, h.defId, {
       x: h.x,
       y: h.y,
@@ -258,35 +333,57 @@ export function renderGame(
     });
   }
 
-  // Subtle directional chevron ahead of Head
+  // Ornate Golden Dragon Horns & Whiskers ahead of Dragon Head
   if (aliveHeroes.length > 0 && state.phase === 'wave') {
     const head = aliveHeroes[0];
-    const ax = head.x + Math.cos(state.headAngle) * 28;
-    const ay = head.y + Math.sin(state.headAngle) * 28;
     ctx.save();
-    ctx.translate(ax, ay);
+    ctx.translate(head.x, head.y);
     ctx.rotate(state.headAngle);
+
+    // Golden dragon horns sweeping back
+    ctx.strokeStyle = '#FFD166';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(7, 0);
-    ctx.lineTo(-4, -5);
-    ctx.lineTo(-4, 5);
+    ctx.moveTo(4, -14);
+    ctx.quadraticCurveTo(-8, -22, -16, -24);
+    ctx.moveTo(4, 14);
+    ctx.quadraticCurveTo(-8, 22, -16, 24);
+    ctx.stroke();
+
+    // Flowing dragon whiskers ahead
+    const whisk = Math.sin(time * 10) * 3;
+    ctx.strokeStyle = state.dashTimer > 0 ? '#72EFDD' : '#FF6B6B';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(16, -6);
+    ctx.quadraticCurveTo(24, -13 + whisk, 31, -10 - whisk);
+    ctx.moveTo(16, 6);
+    ctx.quadraticCurveTo(24, 13 - whisk, 31, 10 + whisk);
+    ctx.stroke();
+
+    // Crisp direction jewel
+    ctx.beginPath();
+    ctx.moveTo(32, 0);
+    ctx.lineTo(22, -5);
+    ctx.lineTo(22, 5);
     ctx.closePath();
-    ctx.fillStyle = state.dashTimer > 0 ? '#67E8F9' : '#FFE066';
+    ctx.fillStyle = state.dashTimer > 0 ? '#72EFDD' : '#FFD166';
     ctx.fill();
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 1.6;
     ctx.strokeStyle = INK_COLOR;
     ctx.stroke();
     ctx.restore();
   }
 
-  // 7. Friendly projectiles (with motion trails)
+  // 7. Friendly projectiles (with luminous motion trails)
   for (const p of state.projectiles) {
     if (!p.fromPlayer) continue;
     if (p.trail && p.trail.length > 1) {
       ctx.save();
       ctx.lineCap = 'round';
       for (let t = 0; t < p.trail.length - 1; t++) {
-        const alpha = (1 - t / p.trail.length) * 0.45;
+        const alpha = (1 - t / p.trail.length) * 0.5;
         ctx.strokeStyle = p.color;
         ctx.globalAlpha = alpha;
         ctx.lineWidth = Math.max(2, p.radius * (1 - t / p.trail.length));
@@ -301,7 +398,7 @@ export function renderGame(
     ctx.translate(p.x, p.y);
     if (p.kind === 'boomerang') {
       ctx.rotate(time * 16);
-      drawComicBurst(ctx, 0, 0, 4, p.radius, p.radius * 0.45, p.color, '#FF3B6B');
+      drawComicBurst(ctx, 0, 0, 4, p.radius, p.radius * 0.45, p.color, '#FF4D5A');
     } else if (p.kind === 'arrow' || p.kind === 'icicle' || p.kind === 'wind_blade') {
       ctx.rotate(Math.atan2(p.vy, p.vx));
       ctx.beginPath();
@@ -312,11 +409,11 @@ export function renderGame(
       ctx.closePath();
       ctx.fillStyle = p.color;
       ctx.fill();
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.strokeStyle = INK_COLOR;
       ctx.stroke();
     } else {
-      drawCircleOutline(ctx, 0, 0, p.radius, p.color, 2);
+      drawCircleOutline(ctx, 0, 0, p.radius, p.color, 1.8);
       if (p.glowColor) {
         ctx.fillStyle = p.glowColor;
         ctx.beginPath();
@@ -348,30 +445,30 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 9. PRIORITY HAZARD LAYER: Enemy telegraphs, lasers & magenta-red enemy bullets
+  // 9. PRIORITY HAZARD LAYER: Enemy telegraphs, lasers & crimson-rose bullets
   for (const z of state.zones) {
     if (z.fromPlayer) continue;
     ctx.save();
     if (z.kind === 'lava_pool') {
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
+      ctx.fillStyle = 'rgba(255, 107, 53, 0.36)';
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#EA580C';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#FF6B35';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     } else if (z.kind === 'enemy_slam' || z.kind === 'boom_telegraph') {
       const t = Math.min(1, z.timer / z.duration);
-      ctx.fillStyle = 'rgba(255, 71, 87, 0.18)';
+      ctx.fillStyle = 'rgba(255, 46, 99, 0.18)';
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(255, 71, 87, 0.34)';
+      ctx.fillStyle = 'rgba(255, 46, 99, 0.34)';
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius * t, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FF4757';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#FF2E63';
+      ctx.lineWidth = 2.8;
       ctx.stroke();
     } else if (z.kind === 'enemy_laser') {
       const ang = z.angle ?? 0;
@@ -380,7 +477,7 @@ export function renderGame(
       const y2 = z.y + Math.sin(ang) * len;
       ctx.lineCap = 'round';
       if (z.timer < z.duration * 0.72) {
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+        ctx.strokeStyle = 'rgba(255, 46, 99, 0.65)';
         ctx.lineWidth = 4;
         ctx.setLineDash([12, 8]);
       } else {
@@ -390,7 +487,7 @@ export function renderGame(
         ctx.moveTo(z.x, z.y);
         ctx.lineTo(x2, y2);
         ctx.stroke();
-        ctx.strokeStyle = '#F43F5E';
+        ctx.strokeStyle = '#FF2E63';
         ctx.lineWidth = z.radius * 0.75;
       }
       ctx.beginPath();
@@ -403,7 +500,8 @@ export function renderGame(
 
   for (const p of state.projectiles) {
     if (p.fromPlayer) continue;
-    drawCircleOutline(ctx, p.x, p.y, p.radius, ENEMY_BULLET_COLOR, 2.4);
+    drawGlowCircle(ctx, p.x, p.y, p.radius * 2.1, ENEMY_BULLET_COLOR, 0.28);
+    drawCircleOutline(ctx, p.x, p.y, p.radius, ENEMY_BULLET_COLOR, 2);
     ctx.fillStyle = ENEMY_BULLET_CORE;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
@@ -419,7 +517,7 @@ export function renderGame(
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.size * (0.35 + progress * 0.65), 0, Math.PI * 2);
       ctx.strokeStyle = pt.color;
-      ctx.lineWidth = 3.5 * (1 - progress * 0.6);
+      ctx.lineWidth = 3.2 * (1 - progress * 0.6);
       ctx.stroke();
     } else {
       ctx.fillStyle = pt.color;
@@ -433,7 +531,7 @@ export function renderGame(
   ctx.textAlign = 'center';
   for (const ft of state.floatingTexts) {
     ctx.save();
-    ctx.globalAlpha = Math.min(1, ft.life / ft.maxLife * 1.4);
+    ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
     ctx.font = `700 ${Math.round(14 * ft.scale)}px "Archivo Black", "Space Grotesk", sans-serif`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = INK_COLOR;
@@ -443,11 +541,18 @@ export function renderGame(
     ctx.restore();
   }
 
-  // Radial comic speed lines during Dash or Frenzy!
-  if ((state.dashTimer > 0 || state.frenzyTimer > 0) && state.phase === 'wave') {
+  // Radial spirit wind lines during Dash, Frenzy, Perfect Dash, or Ult!
+  if ((state.dashTimer > 0 || state.frenzyTimer > 0 || state.ultFlashTimer > 0 || state.perfectDashTimer > 0) && state.phase === 'wave') {
     ctx.save();
-    ctx.strokeStyle = state.dashTimer > 0 ? 'rgba(0, 212, 200, 0.45)' : 'rgba(255, 214, 10, 0.35)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle =
+      state.ultFlashTimer > 0
+        ? 'rgba(255, 209, 102, 0.55)'
+        : state.perfectDashTimer > 0
+          ? 'rgba(114, 239, 221, 0.6)'
+          : state.dashTimer > 0
+            ? 'rgba(255, 143, 177, 0.45)'
+            : 'rgba(255, 209, 102, 0.35)';
+    ctx.lineWidth = state.ultFlashTimer > 0 ? 3.5 : 2.2;
     const cx = CANVAS_W / 2;
     const cy = CANVAS_H / 2;
     for (let s = 0; s < 16; s++) {
@@ -463,14 +568,14 @@ export function renderGame(
   // 11. Wave / Boss / Clear / Combo Banners
   if (state.combo >= 5 && state.phase === 'wave') {
     ctx.save();
-    drawComicBurst(ctx, ARENA.x + ARENA.w - 148, ARENA.y + 27, 6, 12, 5.5, '#FFD60A', '#FF3B6B');
+    drawComicBurst(ctx, ARENA.x + ARENA.w - 148, ARENA.y + 27, 6, 12, 5.5, '#FFD166', '#FF4D5A');
     ctx.textAlign = 'right';
     ctx.font = '700 20px "Archivo Black", sans-serif';
     ctx.lineWidth = 4.5;
     ctx.strokeStyle = INK_COLOR;
     const comboText = `x${state.combo} KOMBO!`;
     ctx.strokeText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
-    ctx.fillStyle = '#FFD60A';
+    ctx.fillStyle = '#FFD166';
     ctx.fillText(comboText, ARENA.x + ARENA.w - 16, ARENA.y + 34);
     ctx.restore();
   }
@@ -480,12 +585,12 @@ export function renderGame(
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.textAlign = 'center';
-    ctx.font = '700 36px "Archivo Black", sans-serif';
-    ctx.lineWidth = 6.5;
+    ctx.font = '700 34px "Archivo Black", sans-serif';
+    ctx.lineWidth = 6;
     ctx.strokeStyle = INK_COLOR;
     const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `DALGA ${state.wave}`;
     ctx.strokeText(label, CANVAS_W / 2, ARENA.y + 82);
-    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF3B6B' : '#FFD60A';
+    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF4D5A' : '#FFD166';
     ctx.fillText(label, CANVAS_W / 2, ARENA.y + 82);
     ctx.restore();
   }
@@ -493,12 +598,12 @@ export function renderGame(
   if (state.phase === 'wave_clear') {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '700 42px "Archivo Black", sans-serif';
-    ctx.lineWidth = 7.5;
+    ctx.font = '700 40px "Archivo Black", sans-serif';
+    ctx.lineWidth = 7;
     ctx.strokeStyle = INK_COLOR;
-    ctx.strokeText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
-    ctx.fillStyle = '#00D4C8';
-    ctx.fillText('DALGA TAMAM!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.strokeText('GEÇİT TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.fillStyle = '#FFD166';
+    ctx.fillText('GEÇİT TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.restore();
   }
 

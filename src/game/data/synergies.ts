@@ -87,10 +87,22 @@ export const TRAIT_ORDER: TraitId[] = [
   'summoner',
 ];
 
+let cachedSynergyKey = '';
+let cachedSynergyResult: ActiveSynergy[] = [];
+
 /**
  * Counts unique hero definitions in the squad to determine active synergies.
+ * Memoized by squad hero IDs so repeated per-frame calls are O(1).
  */
 export function computeSynergies(squad: readonly HeroInstance[]): ActiveSynergy[] {
+  let key = '';
+  for (let i = 0; i < squad.length; i++) {
+    key += squad[i].defId + ',';
+  }
+  if (key === cachedSynergyKey && cachedSynergyResult.length > 0) {
+    return cachedSynergyResult;
+  }
+
   const uniqueIds = new Set<string>();
   for (const h of squad) {
     uniqueIds.add(h.defId);
@@ -111,13 +123,25 @@ export function computeSynergies(squad: readonly HeroInstance[]): ActiveSynergy[
       counts[trait] += 1;
     }
   }
-  return TRAIT_ORDER.map((id) => {
+  cachedSynergyKey = key;
+  cachedSynergyResult = TRAIT_ORDER.map((id) => {
     const count = counts[id];
     const tier: 0 | 2 | 4 = count >= 4 ? 4 : count >= 2 ? 2 : 0;
     return { id, count, tier };
   });
+  return cachedSynergyResult;
 }
 
 export function getSynergyTier(synergies: readonly ActiveSynergy[], id: TraitId): 0 | 2 | 4 {
   return synergies.find((s) => s.id === id)?.tier ?? 0;
+}
+
+export function getDominantSynergy(synergies: readonly ActiveSynergy[]): TraitId {
+  let best: ActiveSynergy | null = null;
+  for (const s of synergies) {
+    if (!best || s.tier > best.tier || (s.tier === best.tier && s.count > best.count)) {
+      best = s;
+    }
+  }
+  return best && best.count > 0 ? best.id : 'gale';
 }
