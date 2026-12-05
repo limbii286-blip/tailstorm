@@ -45,6 +45,93 @@ export function initSnakePositions(
 }
 
 /**
+ * Samples a position and forward tangent angle along `trail` at exact arc length `targetDist`.
+ */
+export function sampleTrailAtDistance(
+  trail: readonly TrailPoint[],
+  targetDist: number,
+): { x: number; y: number; angle: number } {
+  if (trail.length === 0) return { x: 0, y: 0, angle: 0 };
+  if (trail.length === 1) return { x: trail[0].x, y: trail[0].y, angle: 0 };
+
+  if (targetDist <= 0) {
+    const p0 = trail[0];
+    const p1 = trail[1];
+    return {
+      x: p0.x,
+      y: p0.y,
+      angle: Math.atan2(p0.y - p1.y, p0.x - p1.x),
+    };
+  }
+
+  let accumDist = 0;
+  for (let i = 0; i < trail.length - 1; i++) {
+    const p0 = trail[i];
+    const p1 = trail[i + 1];
+    const segLen = dist(p0.x, p0.y, p1.x, p1.y);
+    if (segLen > 0.0001 && accumDist + segLen >= targetDist) {
+      const remain = targetDist - accumDist;
+      const t = clamp(remain / segLen, 0, 1);
+      const currX = lerp(p0.x, p1.x, t);
+      const currY = lerp(p0.y, p1.y, t);
+
+      // Tangent pointing forward toward the head:
+      // p0 is closer to head (lower arc length), p1 is farther along the trail
+      return {
+        x: currX,
+        y: currY,
+        angle: Math.atan2(p0.y - p1.y, p0.x - p1.x),
+      };
+    }
+    accumDist += segLen;
+  }
+
+  const last = trail[trail.length - 1];
+  const prev = trail[trail.length - 2];
+  return {
+    x: last.x,
+    y: last.y,
+    angle: Math.atan2(prev.y - last.y, prev.x - last.x),
+  };
+}
+
+/**
+ * Returns the polyline points from `trail[0]` up to exact arc length `maxDist`.
+ */
+export function getTrailPointsUpTo(
+  trail: readonly TrailPoint[],
+  maxDist: number,
+): TrailPoint[] {
+  if (trail.length === 0) return [];
+  if (trail.length === 1 || maxDist <= 0) return [{ x: trail[0].x, y: trail[0].y }];
+
+  const pts: TrailPoint[] = [{ x: trail[0].x, y: trail[0].y }];
+  let accumDist = 0;
+
+  for (let i = 0; i < trail.length - 1; i++) {
+    const p0 = trail[i];
+    const p1 = trail[i + 1];
+    const segLen = dist(p0.x, p0.y, p1.x, p1.y);
+    if (segLen <= 0.0001) continue;
+
+    if (accumDist + segLen >= maxDist) {
+      const remain = maxDist - accumDist;
+      const t = clamp(remain / segLen, 0, 1);
+      pts.push({
+        x: lerp(p0.x, p1.x, t),
+        y: lerp(p0.y, p1.y, t),
+      });
+      return pts;
+    }
+
+    pts.push({ x: p1.x, y: p1.y });
+    accumDist += segLen;
+  }
+
+  return pts;
+}
+
+/**
  * Positions every alive hero at exact arc-length i * SEGMENT_SPACING along the trail.
  * Dead heroes are skipped so the living snake closes ranks cleanly.
  */
@@ -63,41 +150,14 @@ export function positionSquadAlongTrail(
   aliveHeroes[0].y = trail[0].y;
   aliveHeroes[0].angle = headAngle;
 
-  let trailIdx = 0;
-  let accumDist = 0;
-
   for (let hIdx = 1; hIdx < aliveHeroes.length; hIdx++) {
     const targetDist = hIdx * SEGMENT_SPACING;
-
-    while (trailIdx < trail.length - 1) {
-      const p0 = trail[trailIdx];
-      const p1 = trail[trailIdx + 1];
-      const segLen = dist(p0.x, p0.y, p1.x, p1.y);
-
-      if (accumDist + segLen >= targetDist && segLen > 0.0001) {
-        const remain = targetDist - accumDist;
-        const t = clamp(remain / segLen, 0, 1);
-        const hx = lerp(p0.x, p1.x, t);
-        const hy = lerp(p0.y, p1.y, t);
-        const hero = aliveHeroes[hIdx];
-        hero.x = hx;
-        hero.y = hy;
-        hero.angle = Math.atan2(p0.y - p1.y, p0.x - p1.x);
-        break;
-      }
-
-      accumDist += segLen;
-      trailIdx++;
-    }
-
-    // Fallback if trail wasn't long enough
-    if (trailIdx >= trail.length - 1) {
-      const last = trail[trail.length - 1];
-      const prev = trail[Math.max(0, trail.length - 2)];
-      aliveHeroes[hIdx].x = last.x;
-      aliveHeroes[hIdx].y = last.y;
-      aliveHeroes[hIdx].angle = Math.atan2(prev.y - last.y, prev.x - last.x);
-    }
+    const sample = sampleTrailAtDistance(trail, targetDist);
+    // Use the tangent on the trail at targetDist
+    const hero = aliveHeroes[hIdx];
+    hero.x = sample.x;
+    hero.y = sample.y;
+    hero.angle = sample.angle;
   }
 }
 
@@ -130,6 +190,26 @@ export function updateSnakeMovement(
 ): void {
   const aliveHead = state.squad.find((h) => h.alive);
   if (!aliveHead) return;
+
+  // Head-death handoff: if the previous head died, trim the old front of the trail
+  // so the new head leads cleanly from its current position without folding backward.
+  if (
+    state.trail.length > 1 &&
+    dist(aliveHead.x, aliveHead.y, state.trail[0].x, state.trail[0].y) > SEGMENT_SPACING * 0.5
+  ) {
+    let closestIdx = 0;
+    let closestDist = Infinity;
+    for (let i = 0; i < state.trail.length; i++) {
+      const d = dist(aliveHead.x, aliveHead.y, state.trail[i].x, state.trail[i].y);
+      if (d < closestDist) {
+        closestDist = d;
+        closestIdx = i;
+      }
+    }
+    state.trail = state.trail.slice(closestIdx);
+    state.trail[0] = { x: aliveHead.x, y: aliveHead.y };
+    state.headAngle = aliveHead.angle;
+  }
 
   // Timers
   if (state.dashTimer > 0) state.dashTimer = Math.max(0, state.dashTimer - dt);
@@ -214,29 +294,41 @@ export function updateSnakeMovement(
     callbacks?.onWallBounce?.(nx, ny, state.headAngle);
   }
 
-  // Update trail polyline
+  // Update trail polyline with equidistant arc-length points
   if (state.trail.length === 0) {
     state.trail.unshift({ x: nx, y: ny });
   } else {
-    const first = state.trail[0];
-    const stepDist = dist(nx, ny, first.x, first.y);
-    if (stepDist >= TRAIL_SAMPLE_STEP) {
-      // Subdivide large jumps so trail remains smooth
-      const segments = Math.min(8, Math.floor(stepDist / TRAIL_SAMPLE_STEP));
-      for (let s = 1; s <= segments; s++) {
-        const t = s / segments;
-        state.trail.unshift({
-          x: lerp(first.x, nx, t),
-          y: lerp(first.y, ny, t),
-        });
+    // Current head point is trail[0]
+    const pPrev = state.trail[0];
+    const stepLen = dist(nx, ny, pPrev.x, pPrev.y);
+    if (stepLen > 0.0001) {
+      if (stepLen >= TRAIL_SAMPLE_STEP) {
+        const segments = Math.ceil(stepLen / TRAIL_SAMPLE_STEP);
+        for (let s = 1; s <= segments; s++) {
+          const t = s / segments;
+          state.trail.unshift({
+            x: lerp(pPrev.x, nx, t),
+            y: lerp(pPrev.y, ny, t),
+          });
+        }
+      } else {
+        // When movement is smaller than sampling step, append if accumulated distance exceeds step
+        if (state.trail.length > 1) {
+          const lastAnchor = state.trail[1];
+          if (dist(nx, ny, lastAnchor.x, lastAnchor.y) >= TRAIL_SAMPLE_STEP || bounced) {
+            state.trail.unshift({ x: nx, y: ny });
+          } else {
+            state.trail[0] = { x: nx, y: ny };
+          }
+        } else {
+          state.trail.unshift({ x: nx, y: ny });
+        }
       }
-    } else {
-      state.trail[0] = { x: nx, y: ny };
     }
   }
 
   // Trim excess trail
-  const maxTrailDist = (state.squad.length + 2) * SEGMENT_SPACING + 40;
+  const maxTrailDist = (state.squad.length + 2) * SEGMENT_SPACING + 60;
   let totalDist = 0;
   let cutIndex = state.trail.length;
   for (let i = 0; i < state.trail.length - 1; i++) {

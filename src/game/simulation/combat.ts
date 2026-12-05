@@ -10,6 +10,7 @@ import { getHeroDef, getHeroTierMultipliers } from '../data/heroes';
 import { computeSynergies, getSynergyTier } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
 import { angleDiff, clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
+import { sampleTrailAtDistance } from './snake';
 import type {
   ActiveSynergy,
   ArenaSpot,
@@ -183,10 +184,14 @@ export function spawnEnemy(
 
   if (kind === 'boss_pyroclast') {
     enemy.segments = [];
-    for (let i = 0; i < 10; i++) {
-      enemy.segments.push({ x: enemy.x - i * 22, y: enemy.y });
+    enemy.trail = [];
+    const totalTrail = 10 * 22 + 20;
+    for (let d = 0; d <= totalTrail; d += 4) {
+      enemy.trail.push({ x: enemy.x - d, y: enemy.y });
     }
-    enemy.trail = [{ x: enemy.x, y: enemy.y }];
+    for (let i = 0; i < 10; i++) {
+      enemy.segments.push({ x: enemy.x - (i + 1) * 22, y: enemy.y });
+    }
   }
 
   state.enemies.push(enemy);
@@ -1747,12 +1752,27 @@ function updateEnemyBehavior(
       e.y += Math.sin(e.angle) * spd * dt;
 
       if (e.segments && e.trail) {
-        e.trail.unshift({ x: e.x, y: e.y });
-        if (e.trail.length > 320) e.trail.pop();
+        if (e.trail.length <= 1 || dist(e.x, e.y, e.trail[1].x, e.trail[1].y) >= 2) {
+          e.trail.unshift({ x: e.x, y: e.y });
+        } else {
+          e.trail[0] = { x: e.x, y: e.y };
+        }
+        const maxBossTrail = e.segments.length * 22 + 40;
+        let accum = 0;
+        let cut = e.trail.length;
+        for (let i = 0; i < e.trail.length - 1; i++) {
+          accum += dist(e.trail[i].x, e.trail[i].y, e.trail[i + 1].x, e.trail[i + 1].y);
+          if (accum > maxBossTrail) {
+            cut = i + 2;
+            break;
+          }
+        }
+        if (cut < e.trail.length) e.trail.length = cut;
+
         for (let s = 0; s < e.segments.length; s++) {
-          const idx = Math.min(e.trail.length - 1, (s + 1) * 6);
-          e.segments[s].x = e.trail[idx].x;
-          e.segments[s].y = e.trail[idx].y;
+          const sample = sampleTrailAtDistance(e.trail, (s + 1) * 22);
+          e.segments[s].x = sample.x;
+          e.segments[s].y = sample.y;
         }
       }
 

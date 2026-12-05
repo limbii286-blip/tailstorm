@@ -16,8 +16,8 @@ export const TURN_SPEED = 3.55; // rad/s
 export const DASH_MULTIPLIER = 2.05;
 export const DASH_DURATION = 0.24;
 export const DASH_COOLDOWN = 3.1;
-export const SEGMENT_SPACING = 36;
-export const TRAIL_SAMPLE_STEP = 3;
+export const SEGMENT_SPACING = 40;
+export const TRAIL_SAMPLE_STEP = 2;
 
 export const INK_COLOR = '#141124';
 export const ENEMY_BULLET_COLOR = '#FF1E6E';

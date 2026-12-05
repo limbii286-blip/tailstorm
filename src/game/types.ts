@@ -469,7 +469,7 @@ export interface RunState {
   coinComboTimer: number;
   combo: number;
   comboTimer: number;
-  dashGhosts: { x: number; y: number; defId: string; alpha: number }[];
+  dashGhosts: { x: number; y: number; angle: number; defId: string; alpha: number }[];
 
   stats: RunStats;
   tutorial: TutorialProgress;

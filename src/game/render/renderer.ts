@@ -5,7 +5,9 @@ import {
   ENEMY_BULLET_COLOR,
   ENEMY_BULLET_CORE,
   INK_COLOR,
+  SEGMENT_SPACING,
 } from '../constants';
+import { getTrailPointsUpTo } from '../simulation/snake';
 import type { RunState } from '../types';
 import { drawArena } from './arena';
 import { drawHero } from './characters';
@@ -147,26 +149,32 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 3. Snake Ribbon / Tether between alive heroes
+  // 3. Snake Ribbon / Tether following the curved trail between alive heroes
   const aliveHeroes = state.squad.filter((h) => h.alive);
   if (aliveHeroes.length >= 2) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const hasStatic = state.relics.includes('static_ribbon');
-    ctx.beginPath();
-    ctx.moveTo(aliveHeroes[0].x, aliveHeroes[0].y);
-    for (let i = 1; i < aliveHeroes.length; i++) {
-      ctx.lineTo(aliveHeroes[i].x, aliveHeroes[i].y);
-    }
-    ctx.strokeStyle = INK_COLOR;
-    ctx.lineWidth = hasStatic ? 12 : 10;
-    ctx.stroke();
+    const ribbonPts =
+      state.trail.length >= 2
+        ? getTrailPointsUpTo(state.trail, (aliveHeroes.length - 1) * SEGMENT_SPACING)
+        : aliveHeroes;
+    if (ribbonPts.length >= 2) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const hasStatic = state.relics.includes('static_ribbon');
+      ctx.beginPath();
+      ctx.moveTo(ribbonPts[0].x, ribbonPts[0].y);
+      for (let i = 1; i < ribbonPts.length; i++) {
+        ctx.lineTo(ribbonPts[i].x, ribbonPts[i].y);
+      }
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = hasStatic ? 12 : 10;
+      ctx.stroke();
 
-    ctx.strokeStyle = hasStatic ? '#22D3EE' : '#FFE8A3';
-    ctx.lineWidth = hasStatic ? 6 : 5;
-    ctx.stroke();
-    ctx.restore();
+      ctx.strokeStyle = hasStatic ? '#22D3EE' : '#FFE8A3';
+      ctx.lineWidth = hasStatic ? 6 : 5;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // 4. Pickups (Risograph coins, hearts & comic stars)
@@ -225,7 +233,7 @@ export function renderGame(
     drawHero(ctx, g.defId, {
       x: g.x,
       y: g.y,
-      angle: state.headAngle,
+      angle: g.angle,
       radius: 14,
       showShadow: false,
     });

@@ -332,7 +332,13 @@ export class GameEngine {
     if (this.state.dashTimer > 0 && Math.random() < dt * 28) {
       for (const h of this.state.squad) {
         if (h.alive) {
-          this.state.dashGhosts.push({ x: h.x, y: h.y, defId: h.defId, alpha: 0.42 });
+          this.state.dashGhosts.push({
+            x: h.x,
+            y: h.y,
+            angle: h.angle,
+            defId: h.defId,
+            alpha: 0.42,
+          });
         }
       }
     }
