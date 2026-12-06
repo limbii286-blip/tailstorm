@@ -14,6 +14,7 @@ import {
   updateEnemies,
   updateProjectiles,
   updateSummons,
+  updateWaveSpawning,
   updateZones,
 } from '../game/simulation/combat';
 import { createInitialRunState, GameEngine, loadPersistentData } from '../game/simulation/engine';
@@ -174,5 +175,29 @@ describe('Waves, Hero Attacks & Bosses', () => {
     // Biome pillars spawn on wave 2+ and stay empty on wave 1
     expect(createBiomePillars('meadow', 1, () => state.nextUid++)).toHaveLength(0);
     expect(createBiomePillars('canyon', 12, () => state.nextUid++).length).toBeGreaterThan(0);
+  });
+
+  it('spawns Wave 1 enemies safely away from squad and forward path with readable telegraph', () => {
+    const engine = new GameEngine();
+    engine.startRun('meadow_scouts');
+    const s = engine.state;
+    expect(s.invulnTimer).toBeGreaterThanOrEqual(1.5);
+
+    const head = s.squad[0];
+    const aheadX = head.x + Math.cos(s.headAngle) * 165;
+    const aheadY = head.y + Math.sin(s.headAngle) * 165;
+
+    updateWaveSpawning(s, 0.8);
+    expect(s.enemies.length).toBeGreaterThan(0);
+    for (const e of s.enemies) {
+      expect(e.spawnDelay).toBeGreaterThanOrEqual(0.9);
+      const distAhead = Math.hypot(e.x - aheadX, e.y - aheadY);
+      expect(distAhead).toBeGreaterThanOrEqual(150);
+      for (const h of s.squad) {
+        if (!h.alive) continue;
+        const distHero = Math.hypot(e.x - h.x, e.y - h.y);
+        expect(distHero).toBeGreaterThanOrEqual(180);
+      }
+    }
   });
 });

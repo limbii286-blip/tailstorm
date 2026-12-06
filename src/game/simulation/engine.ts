@@ -248,14 +248,17 @@ export class GameEngine {
     this.state.decals = [];
     this.state.mergeToast = null;
     this.state.critBoostTimer = 0;
-    this.state.pendingGroups = waveDef.groups.map((g) => ({ ...g }));
+    this.state.pendingGroups = waveDef.groups.map((g) => ({
+      ...g,
+      delay: Math.max(g.delay, 0.75),
+    }));
     this.state.waveElapsed = 0;
     this.state.waveTotalEnemies = waveDef.groups.reduce((s, g) => s + g.count, 0);
     this.state.waveBannerTimer = 2.0;
     this.state.waveClearTimer = 0;
     this.state.dashTimer = 0;
     this.state.dashCooldown = 0;
-    this.state.invulnTimer = 1.0;
+    this.state.invulnTimer = 1.5;
     this.state.combo = 0;
     this.state.comboTimer = 0;
     this.state.dashGhosts = [];

@@ -208,19 +208,39 @@ function getSafeSpawnPosition(
   total = 1,
   clusterCenter?: { x: number; y: number },
 ): { x: number; y: number } {
-  const head = state.squad.find((h) => h.alive) ?? state.squad[0];
+  const aliveSquad = state.squad.filter((h) => h.alive);
+  const head = aliveSquad[0] ?? state.squad[0];
   const hx = head ? head.x : ARENA.x + ARENA.w / 2;
   const hy = head ? head.y : ARENA.y + ARENA.h / 2;
+  const aheadX = hx + Math.cos(state.headAngle) * 165;
+  const aheadY = hy + Math.sin(state.headAngle) * 165;
 
-  for (let attempt = 0; attempt < 8; attempt++) {
+  const minDistToSquad = (x: number, y: number): number => {
+    let minD = dist(x, y, aheadX, aheadY);
+    for (const h of aliveSquad) {
+      minD = Math.min(minD, dist(x, y, h.x, h.y));
+    }
+    return minD;
+  };
+
+  const isSafe = (x: number, y: number, minSquadDist: number, minAheadDist: number): boolean => {
+    if (dist(x, y, aheadX, aheadY) < minAheadDist) return false;
+    for (const h of aliveSquad) {
+      if (dist(x, y, h.x, h.y) < minSquadDist) return false;
+    }
+    return true;
+  };
+
+  for (let attempt = 0; attempt < 20; attempt++) {
     let x = ARENA.x + ARENA.w / 2;
     let y = ARENA.y + ARENA.h / 2;
+    const useEdgesFallback = attempt >= 12;
 
-    if (formation === 'ring') {
+    if (!useEdgesFallback && formation === 'ring') {
       const ang = (index / Math.max(1, total)) * Math.PI * 2 + Math.random() * 0.3;
-      x = ARENA.x + ARENA.w / 2 + Math.cos(ang) * randRange(220, 360);
-      y = ARENA.y + ARENA.h / 2 + Math.sin(ang) * randRange(130, 210);
-    } else if (formation === 'cluster' && clusterCenter) {
+      x = ARENA.x + ARENA.w / 2 + Math.cos(ang) * randRange(240, 390);
+      y = ARENA.y + ARENA.h / 2 + Math.sin(ang) * randRange(150, 230);
+    } else if (!useEdgesFallback && formation === 'cluster' && clusterCenter) {
       x = clusterCenter.x + randRange(-55, 55);
       y = clusterCenter.y + randRange(-55, 55);
     } else {
@@ -242,11 +262,32 @@ function getSafeSpawnPosition(
 
     x = clamp(x, ARENA.x + 36, ARENA.x + ARENA.w - 36);
     y = clamp(y, ARENA.y + 36, ARENA.y + ARENA.h - 36);
-    if (dist(x, y, hx, hy) > 155 || attempt === 7) {
+    if (isSafe(x, y, 220, 185)) {
       return { x, y };
     }
   }
-  return { x: ARENA.x + 60, y: ARENA.y + 60 };
+
+  // Guaranteed safe fallback: pick corner/edge midpoint farthest from squad & forward path
+  const candidates = [
+    { x: ARENA.x + 48, y: ARENA.y + 48 },
+    { x: ARENA.x + ARENA.w - 48, y: ARENA.y + 48 },
+    { x: ARENA.x + 48, y: ARENA.y + ARENA.h - 48 },
+    { x: ARENA.x + ARENA.w - 48, y: ARENA.y + ARENA.h - 48 },
+    { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 44 },
+    { x: ARENA.x + ARENA.w / 2, y: ARENA.y + ARENA.h - 44 },
+    { x: ARENA.x + 44, y: ARENA.y + ARENA.h / 2 },
+    { x: ARENA.x + ARENA.w - 44, y: ARENA.y + ARENA.h / 2 },
+  ];
+  let best = candidates[0];
+  let bestScore = -1;
+  for (const c of candidates) {
+    const score = minDistToSquad(c.x, c.y);
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best;
 }
 
 export function updateWaveSpawning(state: RunState, dt: number): void {
@@ -289,11 +330,20 @@ export function updateWaveSpawning(state: RunState, dt: number): void {
           ? getSafeSpawnPosition(state, 'edges')
           : undefined;
 
+      const head = state.squad.find((h) => h.alive) ?? state.squad[0];
+      const hx = head ? head.x : ARENA.x + ARENA.w / 2;
+      const hy = head ? head.y : ARENA.y + ARENA.h / 2;
+      const topBoss = { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 115 };
+      const botBoss = { x: ARENA.x + ARENA.w / 2, y: ARENA.y + ARENA.h - 115 };
+      const bossPos =
+        dist(topBoss.x, topBoss.y, hx, hy) >= dist(botBoss.x, botBoss.y, hx, hy)
+          ? topBoss
+          : botBoss;
+
       for (let c = 0; c < group.count; c++) {
-        const pos =
-          ENEMIES[group.kind].isBoss
-            ? { x: ARENA.x + ARENA.w / 2, y: ARENA.y + 130 }
-            : getSafeSpawnPosition(state, group.formation, c, group.count, clusterCenter);
+        const pos = ENEMIES[group.kind].isBoss
+          ? bossPos
+          : getSafeSpawnPosition(state, group.formation, c, group.count, clusterCenter);
         const isElite = !ENEMIES[group.kind].isBoss && eliteChance > 0 && Math.random() < eliteChance;
         spawnEnemy(
           state,
@@ -302,7 +352,7 @@ export function updateWaveSpawning(state: RunState, dt: number): void {
           pos.y,
           waveDef.hpScale * diffMultHp,
           waveDef.speedScale * diffMultSpd,
-          0.55,
+          0.95,
           isElite,
         );
       }
@@ -1524,6 +1574,16 @@ export function updateEnemies(
   }
 }
 
+type EnemyBulletKind =
+  | 'enemy_orb'
+  | 'enemy_star'
+  | 'enemy_bubble'
+  | 'enemy_dart'
+  | 'enemy_spike'
+  | 'enemy_wave'
+  | 'enemy_slime'
+  | 'enemy_venom';
+
 function fireEnemyBullet(
   state: RunState,
   x: number,
@@ -1531,9 +1591,11 @@ function fireEnemyBullet(
   angle: number,
   speed: number,
   damage: number,
-  kind: 'enemy_orb' | 'enemy_star' | 'enemy_bubble' = 'enemy_orb',
+  kind: EnemyBulletKind = 'enemy_orb',
   radius = 7,
   life = 3.2,
+  color = ENEMY_BULLET_COLOR,
+  bouncesLeft = 0,
 ): void {
   state.projectiles.push({
     uid: state.nextUid++,
@@ -1548,8 +1610,8 @@ function fireEnemyBullet(
     life,
     maxLife: life,
     pierce: 1,
-    bouncesLeft: 0,
-    color: ENEMY_BULLET_COLOR,
+    bouncesLeft,
+    color,
     hitIds: new Set(),
   });
 }
@@ -1566,7 +1628,7 @@ function updateEnemyBehavior(
 
   switch (e.kind) {
     case 'slime_hopper': {
-      // Sinsi Kurbağa: rhythmic burst-hop movement with slight lead
+      // Sinsi Kurbağa: rhythmic burst-hop movement; wave 2+ spits slow green slime globs
       const hopMult = Math.sin(state.waveElapsed * 5.2 + e.uid) > 0.15 ? 1.55 : 0.45;
       const leadAng = Math.atan2(
         targetHero.y + Math.sin(state.headAngle) * 26 - e.y,
@@ -1575,18 +1637,58 @@ function updateEnemyBehavior(
       e.angle = leadAng;
       e.x += Math.cos(leadAng) * spd * hopMult * dt;
       e.y += Math.sin(leadAng) * spd * hopMult * dt;
+      if (state.wave >= 2) {
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0) {
+          e.aiTimer = 3.1;
+          fireEnemyBullet(state, e.x, e.y, toTargetAng, 140, bulletDmg, 'enemy_slime', 7.5, 2.2, '#22C55E');
+        }
+      }
       break;
     }
 
-    case 'splitter_slime':
-    case 'shield_crab': {
+    case 'splitter_slime': {
+      // Şişkin Balon Balığı: chases & puffs out a 6-way golden puffer-spike ring
       e.angle = toTargetAng;
       e.x += Math.cos(toTargetAng) * spd * dt;
       e.y += Math.sin(toTargetAng) * spd * dt;
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0) {
+        e.aiTimer = 2.7;
+        spawnRingParticle(state, e.x, e.y, '#F59E0B', 38, 0.25);
+        for (let k = 0; k < 6; k++) {
+          fireEnemyBullet(
+            state,
+            e.x,
+            e.y,
+            (k / 6) * Math.PI * 2 + e.angle,
+            155,
+            bulletDmg,
+            'enemy_spike',
+            8,
+            2.2,
+            '#F59E0B',
+          );
+        }
+      }
+      break;
+    }
+
+    case 'shield_crab': {
+      // Kıskaçlı Kerevit: frontal armor + short-range wide coral water-wave snap
+      e.angle = toTargetAng;
+      e.x += Math.cos(toTargetAng) * spd * dt;
+      e.y += Math.sin(toTargetAng) * spd * dt;
+      e.aiTimer -= dt;
+      if (e.aiTimer <= 0 && dist(e.x, e.y, targetHero.x, targetHero.y) < 240) {
+        e.aiTimer = 2.4;
+        fireEnemyBullet(state, e.x, e.y, toTargetAng, 205, bulletDmg, 'enemy_wave', 13, 1.05, '#FB7185');
+      }
       break;
     }
 
     case 'spore_puffer': {
+      // Kızgın Yusufçuk: strafes & fires a snappy 3-shot aimed fan of fast cyan wind darts
       const d = dist(e.x, e.y, targetHero.x, targetHero.y);
       if (d > 175) {
         e.x += Math.cos(toTargetAng) * spd * dt;
@@ -1598,43 +1700,63 @@ function updateEnemyBehavior(
       }
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 2.1;
-        for (let k = 0; k < 6; k++) {
-          fireEnemyBullet(state, e.x, e.y, (k / 6) * Math.PI * 2 + e.angle, 175, bulletDmg);
+        e.aiTimer = 2.0;
+        for (let k = -1; k <= 1; k++) {
+          fireEnemyBullet(
+            state,
+            e.x,
+            e.y,
+            toTargetAng + k * 0.2,
+            245,
+            bulletDmg,
+            'enemy_dart',
+            6.5,
+            2.4,
+            '#0EA5E9',
+          );
         }
-        e.angle += 0.45;
+        e.angle = toTargetAng;
       }
       break;
     }
 
     case 'hex_turret': {
-      e.angle += dt * 1.6;
+      // Sazlık Salyangozu: fires slow, large bouncing magenta bubbles that ricochet off pond walls
+      e.angle += dt * 1.4;
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 1.85;
+        e.aiTimer = 2.25;
         e.phase2 = !e.phase2;
         if (e.phase2) {
-          for (let k = 0; k < 5; k++) {
+          for (let k = -1; k <= 1; k++) {
             fireEnemyBullet(
               state,
               e.x,
               e.y,
-              toTargetAng + (k - 2) * 0.24,
-              190,
+              toTargetAng + k * 0.34,
+              138,
               bulletDmg,
-              'enemy_star',
+              'enemy_bubble',
+              10,
+              4.2,
+              '#EC4899',
+              1,
             );
           }
         } else {
-          for (let k = 0; k < 8; k++) {
+          for (let k = 0; k < 4; k++) {
             fireEnemyBullet(
               state,
               e.x,
               e.y,
-              (k / 8) * Math.PI * 2 + e.angle,
-              170,
+              (k / 4) * Math.PI * 2 + e.angle,
+              130,
               bulletDmg,
-              'enemy_star',
+              'enemy_bubble',
+              10,
+              4.2,
+              '#EC4899',
+              1,
             );
           }
         }
@@ -1666,6 +1788,21 @@ function updateEnemyBehavior(
         if (e.aiTimer <= 0) {
           e.aiState = 'chase';
           e.aiTimer = 1.65;
+          spawnRingParticle(state, e.x, e.y, '#84CC16', 36, 0.24);
+          for (let k = 0; k < 4; k++) {
+            fireEnemyBullet(
+              state,
+              e.x,
+              e.y,
+              (k / 4) * Math.PI * 2 + 0.78,
+              150,
+              bulletDmg,
+              'enemy_spike',
+              6.5,
+              0.9,
+              '#84CC16',
+            );
+          }
         }
       }
       break;
@@ -1690,7 +1827,7 @@ function updateEnemyBehavior(
             timer: 0,
             duration: 0.72,
             triggered: false,
-            color: '#FF4757',
+            color: '#FB923C',
           });
         }
       } else if (e.aiState === 'windup') {
@@ -1698,12 +1835,27 @@ function updateEnemyBehavior(
         if (e.aiTimer <= 0) {
           e.hp = 0;
           spawnParticles(state, e.x, e.y, '#FACC15', 14, 160, 5, 0.35);
+          for (let k = 0; k < 4; k++) {
+            fireEnemyBullet(
+              state,
+              e.x,
+              e.y,
+              (k / 4) * Math.PI * 2 + 0.4,
+              165,
+              bulletDmg,
+              'enemy_orb',
+              5.5,
+              0.75,
+              '#FB923C',
+            );
+          }
         }
       }
       break;
     }
 
     case 'void_weaver': {
+      // Kurnaz Su Yılanı: strafes, fires 2 fast violet venom fangs & leaves purple venom pools
       const d = dist(e.x, e.y, targetHero.x, targetHero.y);
       const strafe = toTargetAng + (d < 170 ? Math.PI * 0.7 : 0.45);
       e.x += Math.cos(strafe) * spd * dt;
@@ -1712,16 +1864,18 @@ function updateEnemyBehavior(
       if (e.aiTimer <= 0) {
         e.aiTimer = 1.75;
         e.phase2 = !e.phase2;
-        for (let k = -1; k <= 1; k++) {
+        for (const offset of [-0.14, 0.14]) {
           fireEnemyBullet(
             state,
             e.x,
             e.y,
-            toTargetAng + k * 0.22,
-            220,
+            toTargetAng + offset,
+            240,
             bulletDmg,
-            'enemy_star',
-            8,
+            'enemy_venom',
+            7.5,
+            2.6,
+            '#8B5CF6',
           );
         }
         if (e.phase2) {
@@ -1774,8 +1928,8 @@ function updateEnemyBehavior(
             });
           } else {
             e.aiTimer = e.enraged ? 1.45 : 1.8;
-            for (let k = 0; k < 14; k++) {
-              fireEnemyBullet(state, e.x, e.y, (k / 14) * Math.PI * 2, 195, 16);
+            for (let k = 0; k < 12; k++) {
+              fireEnemyBullet(state, e.x, e.y, (k / 12) * Math.PI * 2, 185, 16, 'enemy_slime', 8.5, 2.8, '#22C55E');
             }
           }
         }

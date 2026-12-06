@@ -219,7 +219,12 @@ export interface Projectile {
     | 'ice_shard'
     | 'enemy_orb'
     | 'enemy_star'
-    | 'enemy_bubble';
+    | 'enemy_bubble'
+    | 'enemy_dart'
+    | 'enemy_spike'
+    | 'enemy_wave'
+    | 'enemy_slime'
+    | 'enemy_venom';
   x: number;
   y: number;
   vx: number;

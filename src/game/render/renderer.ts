@@ -412,26 +412,42 @@ export function renderGame(
     if (z.fromPlayer) continue;
     ctx.save();
     if (z.kind === 'lava_pool') {
-      ctx.fillStyle = 'rgba(255, 107, 53, 0.36)';
+      const col = z.color || '#FF6B35';
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = col;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FF6B35';
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = col;
       ctx.lineWidth = 2.4;
       ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.arc(z.x - z.radius * 0.28, z.y - z.radius * 0.2, 3.2, 0, Math.PI * 2);
+      ctx.arc(z.x + z.radius * 0.25, z.y + z.radius * 0.22, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (z.kind === 'enemy_slam' || z.kind === 'boom_telegraph') {
       const t = Math.min(1, z.timer / z.duration);
-      ctx.fillStyle = 'rgba(255, 46, 99, 0.18)';
+      const col = z.color || '#FF2E63';
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = col;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(255, 46, 99, 0.34)';
+      ctx.globalAlpha = 0.34;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius * t, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#FF2E63';
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = col;
       ctx.lineWidth = 2.8;
       ctx.stroke();
+      ctx.restore();
     } else if (z.kind === 'enemy_laser') {
       const ang = z.angle ?? 0;
       const len = z.length ?? 500;
@@ -462,12 +478,115 @@ export function renderGame(
 
   for (const p of state.projectiles) {
     if (p.fromPlayer) continue;
-    drawGlowCircle(ctx, p.x, p.y, p.radius * 2.1, ENEMY_BULLET_COLOR, 0.28);
-    drawCircleOutline(ctx, p.x, p.y, p.radius, ENEMY_BULLET_COLOR, 2);
-    ctx.fillStyle = ENEMY_BULLET_CORE;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
-    ctx.fill();
+    const col = p.color || ENEMY_BULLET_COLOR;
+    const ang = Math.atan2(p.vy, p.vx);
+
+    if (p.kind === 'enemy_dart') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.9, col, 0.24);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(p.radius * 1.75, 0);
+      ctx.lineTo(-p.radius * 1.05, -p.radius * 0.72);
+      ctx.lineTo(-p.radius * 0.55, 0);
+      ctx.lineTo(-p.radius * 1.05, p.radius * 0.72);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = INK_COLOR;
+      ctx.stroke();
+      ctx.fillStyle = '#E0F2FE';
+      ctx.fillRect(-p.radius * 0.3, -1.2, p.radius * 1.2, 2.4);
+      ctx.restore();
+    } else if (p.kind === 'enemy_bubble') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.7, col, 0.2);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.28)';
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = INK_COLOR;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-p.radius * 0.28, -p.radius * 0.28, p.radius * 0.35, Math.PI, Math.PI * 1.65);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+    } else if (p.kind === 'enemy_spike') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.9, col, 0.25);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(time * 9 + p.uid);
+      drawComicBurst(ctx, 0, 0, 4, p.radius * 1.35, p.radius * 0.55, col, INK_COLOR);
+      ctx.restore();
+    } else if (p.kind === 'enemy_wave') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.6, col, 0.22);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.arc(-p.radius * 0.25, 0, p.radius * 1.05, -1.05, 1.05);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = INK_COLOR;
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#FFF1F2';
+      ctx.stroke();
+      ctx.restore();
+    } else if (p.kind === 'enemy_slime') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.8, col, 0.22);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      const wobble = 1 + Math.sin(time * 12 + p.uid) * 0.1;
+      ctx.scale(wobble, 2 - wobble);
+      drawCircleOutline(ctx, 0, 0, p.radius, col, 2);
+      ctx.fillStyle = '#DCFCE7';
+      ctx.beginPath();
+      ctx.arc(-p.radius * 0.28, -p.radius * 0.25, p.radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (p.kind === 'enemy_venom') {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 1.9, col, 0.26);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(p.radius * 1.5, 0);
+      ctx.lineTo(0, -p.radius * 0.75);
+      ctx.lineTo(-p.radius * 1.2, 0);
+      ctx.lineTo(0, p.radius * 0.75);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = INK_COLOR;
+      ctx.stroke();
+      ctx.fillStyle = '#EDE9FE';
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      drawGlowCircle(ctx, p.x, p.y, p.radius * 2.1, col, 0.28);
+      drawCircleOutline(ctx, p.x, p.y, p.radius, col, 2);
+      ctx.fillStyle = ENEMY_BULLET_CORE;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // 10. Particles & Floating Texts
