@@ -334,51 +334,8 @@ export function renderGame(
       flash: h.flashTimer > 0,
       isHead,
       hasShield: h.hasShield,
-      showWeapon: true,
+      showWeapon: !isHead,
     });
-  }
-
-  // Ornate Golden Dragon Horns & Whiskers ahead of Dragon Head
-  if (aliveHeroes.length > 0 && state.phase === 'wave') {
-    const head = aliveHeroes[0];
-    ctx.save();
-    ctx.translate(head.x, head.y);
-    ctx.rotate(state.headAngle);
-
-    // Golden dragon horns sweeping back
-    ctx.strokeStyle = '#FFD166';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(4, -14);
-    ctx.quadraticCurveTo(-8, -22, -16, -24);
-    ctx.moveTo(4, 14);
-    ctx.quadraticCurveTo(-8, 22, -16, 24);
-    ctx.stroke();
-
-    // Flowing dragon whiskers ahead
-    const whisk = Math.sin(time * 10) * 3;
-    ctx.strokeStyle = state.dashTimer > 0 ? '#72EFDD' : '#FF6B6B';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(16, -6);
-    ctx.quadraticCurveTo(24, -13 + whisk, 31, -10 - whisk);
-    ctx.moveTo(16, 6);
-    ctx.quadraticCurveTo(24, 13 - whisk, 31, 10 + whisk);
-    ctx.stroke();
-
-    // Crisp direction jewel
-    ctx.beginPath();
-    ctx.moveTo(32, 0);
-    ctx.lineTo(22, -5);
-    ctx.lineTo(22, 5);
-    ctx.closePath();
-    ctx.fillStyle = state.dashTimer > 0 ? '#72EFDD' : '#FFD166';
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = INK_COLOR;
-    ctx.stroke();
-    ctx.restore();
   }
 
   // 7. Friendly projectiles (with luminous motion trails)

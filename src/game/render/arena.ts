@@ -74,14 +74,8 @@ export function drawArena(
   const cx = ARENA.x + ARENA.w / 2;
   const cy = ARENA.y + ARENA.h / 2;
 
-  // 1. Lush Meadow / Outer Shoreline Backdrop
+  // 1. Lush Meadow / Outer Shoreline Backdrop (flat outerBg so canvas edges blend seamlessly with body)
   ctx.fillStyle = palette.outerBg;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-
-  const sunGrad = ctx.createRadialGradient(cx, cy, 90, cx, cy, 650);
-  sunGrad.addColorStop(0, palette.outerAccent);
-  sunGrad.addColorStop(1, palette.outerBg);
-  ctx.fillStyle = sunGrad;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
   // Subtle shoreline grass dots outside the pond bank

@@ -1,9 +1,9 @@
 :root {
-  --bg-deep: #2d6a4f;
+  --bg-deep: #3a825b;
   --ink: #2b2440;
-  --surface: #fffdf7;
-  --surface-elevated: #fff8e7;
-  --surface-card: #ffffff;
+  --surface: #f4efe1;
+  --surface-elevated: #ebe2cc;
+  --surface-card: #faf6eb;
   --border: rgba(43, 36, 64, 0.22);
   --border-strong: #2b2440;
   --text: #2b2440;
@@ -59,9 +59,7 @@ body {
   position: relative;
   width: min(100vw, calc(100dvh * 1120 / 700));
   height: min(100dvh, calc(100vw * 700 / 1120));
-  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 24px 70px rgba(20, 42, 34, 0.55), 0 0 0 3px var(--ink);
 }
 
 #game-canvas {
@@ -591,7 +589,7 @@ body {
 .snkrx-shop {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #ecfdf5 0%, #fef9c3 100%);
+  background: linear-gradient(180deg, #bfe3d0 0%, #e4dcb2 100%);
   display: flex;
   flex-direction: column;
   padding: 14px 18px 10px;
@@ -608,7 +606,7 @@ body {
 }
 
 .snkrx-col {
-  background: rgba(255, 253, 247, 0.88);
+  background: rgba(244, 239, 225, 0.94);
   border: 2.5px solid var(--ink);
   border-radius: 16px;
   box-shadow: 0 4px 0 rgba(43, 36, 64, 0.14);
@@ -869,7 +867,7 @@ body {
 }
 
 .item-market-art {
-  background: linear-gradient(180deg, #fef3c7 0%, #fffbeb 100%);
+  background: linear-gradient(180deg, #f2dd9d 0%, #f7ecd2 100%);
   border-bottom: 2px solid rgba(43, 36, 64, 0.14);
   padding: 8px 6px 6px;
   display: flex;
