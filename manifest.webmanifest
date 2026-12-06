@@ -4,7 +4,7 @@
   "description": "Ördek Kafilesi Arcade Roguelike",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#3A825B",
   "theme_color": "#3A825B",
   "icons": [

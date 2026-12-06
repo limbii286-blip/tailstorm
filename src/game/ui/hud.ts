@@ -2,10 +2,9 @@ import { BIOMES } from '../constants';
 import { ACHIEVEMENTS } from '../data/achievements';
 import { getHeroDef, HEROES } from '../data/heroes';
 import { getRelicDef, RELICS, STARTER_SQUADS } from '../data/relics';
-import { computeSynergies, getDominantSynergy, SYNERGIES } from '../data/synergies';
+import { computeSynergies, SYNERGIES } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
 import { drawHero } from '../render/characters';
-import { triggerSynergyUlt } from '../simulation/combat';
 import { GameEngine } from '../simulation/engine';
 import {
   buyHero,
@@ -85,7 +84,6 @@ export class GameHud {
     const s = this.engine.state;
     const toastActive = s.mergeToast && Date.now() - s.mergeToast.ts < 2200 ? s.mergeToast.ts : 0;
     const achActive = s.achievementToast && Date.now() - s.achievementToast.ts < 2800 ? s.achievementToast.ts : 0;
-    const ultReady = s.ultCharge >= 100 ? 1 : 0;
     const key = [
       s.phase,
       s.paused,
@@ -96,7 +94,6 @@ export class GameHud {
       s.shopLevel,
       s.gold,
       s.combo >= 3 ? s.combo : 0,
-      ultReady,
       s.healedThisShop,
       s.controlMode,
       toastActive,
@@ -154,11 +151,6 @@ export class GameHud {
       const cd = getEffectiveDashCooldown(s);
       const pct = s.dashCooldown <= 0 ? 100 : Math.max(0, 100 - (s.dashCooldown / cd) * 100);
       dashEl.style.width = `${pct}%`;
-    }
-
-    const ultEl = this.root.querySelector<HTMLElement>('.ult-fill');
-    if (ultEl) {
-      ultEl.style.width = `${Math.min(100, Math.max(0, s.ultCharge))}%`;
     }
 
     const bossFill = this.root.querySelector<HTMLElement>('.boss-bar-fill');
@@ -364,12 +356,10 @@ export class GameHud {
     const p = this.engine.persistent;
     const synergies = computeSynergies(s.squad);
     const activeSyns = synergies.filter((syn) => syn.tier > 0);
-    const domSyn = SYNERGIES[getDominantSynergy(synergies)];
     const boss = s.enemies.find((e) => e.isBoss && e.hp > 0);
     const biomeName = BIOMES[s.biome].name;
     const cd = getEffectiveDashCooldown(s);
     const dashPct = s.dashCooldown <= 0 ? 100 : Math.max(0, 100 - (s.dashCooldown / cd) * 100);
-    const ultPct = Math.min(100, Math.max(0, s.ultCharge));
     const aliveIds = s.squad.filter((h) => h.alive).map((h) => h.uid);
     const headUid = aliveIds[0];
     const tailUid = aliveIds.length >= 2 ? aliveIds[aliveIds.length - 1] : -1;
@@ -377,9 +367,9 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="hud-top">
         <div class="hud-group">
-          <div class="pill">Dalga ${s.wave}${s.endless ? ' ∞' : '/20'} • ${biomeName}</div>
+          <div class="pill">Dalga ${s.wave}${s.endless ? ' ∞' : '/20'}<span class="hide-mobile"> • ${biomeName}</span></div>
           <div class="pill pill-gold">${svgIcon('coin', 14)} ${s.gold}</div>
-          <div class="pill">${svgIcon('star', 14)} ${s.score}</div>
+          <div class="pill hide-mobile">${svgIcon('star', 14)} ${s.score}</div>
           ${s.combo >= 3 ? `<div class="pill pill-crimson">${svgIcon('flame', 14)} x${s.combo}</div>` : ''}
         </div>
         ${
@@ -394,10 +384,10 @@ export class GameHud {
           ${activeSyns
             .map((syn) => {
               const def = SYNERGIES[syn.id];
-              return `<div class="pill pill-jade">${traitIcon(syn.id, 13)} ${def.name} ${syn.tier}</div>`;
+              return `<div class="pill pill-jade hide-mobile">${traitIcon(syn.id, 13)} ${def.name} ${syn.tier}</div>`;
             })
             .join('')}
-          <button class="btn btn-sm" id="btn-mode">${s.controlMode === 'keys' ? `${svgIcon('keyboard', 13)} Klavye` : `${svgIcon('mouse', 13)} Fare`}</button>
+          <button class="btn btn-sm hide-mobile" id="btn-mode">${s.controlMode === 'keys' ? `${svgIcon('keyboard', 13)} Klavye` : `${svgIcon('mouse', 13)} Fare`}</button>
           <button class="btn btn-sm btn-icon" id="btn-sfx" aria-label="Ses">${svgIcon(p.sfxEnabled ? 'soundOn' : 'soundOff', 14)}</button>
           <button class="btn btn-sm btn-icon" id="btn-music" aria-label="Müzik">${svgIcon(p.musicEnabled ? 'musicOn' : 'musicOff', 14)}</button>
           <button class="btn btn-sm btn-icon" id="btn-pause" aria-label="Duraklat">${svgIcon('pause', 14)}</button>
@@ -424,20 +414,11 @@ export class GameHud {
             <span>${svgIcon('bolt', 12)} ATIL [Boşluk]</span>
             <div class="meter-track"><div class="dash-fill" style="width:${dashPct}%"></div></div>
           </div>
-          <div class="meter-box interactive ${ultPct >= 100 ? 'ult-ready' : ''}" id="btn-hud-ult" title="Sinerji Ultisi: Q, E veya Sağ Tık">
-            <span>${svgIcon('spark', 12)} ${ultPct >= 100 ? `ULTİ HAZIR [Q]` : `${domSyn.name} %${Math.floor(ultPct)}`}</span>
-            <div class="meter-track"><div class="ult-fill" style="width:${ultPct}%"></div></div>
-          </div>
         </div>
       </div>
     `;
     this.hydratePortraits();
 
-    this.root.querySelector<HTMLElement>('#btn-hud-ult')!.onclick = () => {
-      if (s.ultCharge >= 100) {
-        triggerSynergyUlt(s, this.engine.callbacks);
-      }
-    };
     this.root.querySelector<HTMLButtonElement>('#btn-mode')!.onclick = () => {
       this.engine.setControlMode(s.controlMode === 'keys' ? 'mouse' : 'keys');
     };
@@ -868,7 +849,7 @@ export class GameHud {
             ${svgIcon('pause', 22)} Duraklatıldı
           </h2>
           <div style="font-size:12px; color:#5c5470;">
-            Yön: A/D veya Fare • Atılma: Boşluk • Ulti: Q / Sağ Tık
+            Yön: A/D veya Fare • Atılma: Boşluk
           </div>
           <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
             <button class="btn btn-primary" id="btn-resume">${svgIcon('play', 15)} Devam Et</button>

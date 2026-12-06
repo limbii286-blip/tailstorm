@@ -561,18 +561,6 @@ body {
   min-width: 102px;
 }
 
-.meter-box.ult-ready {
-  background: var(--gold-bright);
-  color: var(--ink);
-  animation: ultPulse 1.1s ease-in-out infinite;
-  cursor: pointer;
-}
-
-@keyframes ultPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-}
-
 .meter-track {
   width: 80px;
   height: 7px;
@@ -583,7 +571,6 @@ body {
 }
 
 .dash-fill { height: 100%; background: linear-gradient(90deg, #38bdf8 0%, #34d399 100%); }
-.ult-fill { height: 100%; background: linear-gradient(90deg, #ff4d6d 0%, #ffb703 100%); transition: width 0.1s linear; }
 
 /* ==================== BRIGHT KAWAII 3-ZONE SHOP SCREEN ==================== */
 .snkrx-shop {
@@ -1387,42 +1374,97 @@ body {
 
 .touch-dash { width: 78px; height: 78px; font-size: 13px; }
 .touch-dash.ready { background: var(--gold-bright); }
-.touch-ult { width: 68px; height: 68px; font-size: 12px; opacity: 0.7; }
-.touch-ult.ready { opacity: 1; background: var(--crimson); color: #ffffff; }
 .touch-dash-bar { width: 42px; height: 5px; background: #e2e8f0; border: 1px solid var(--ink); border-radius: 999px; overflow: hidden; }
 .touch-dash-fill { display: block; height: 100%; width: 100%; background: #0284c7; }
-.touch-ult-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff4d6d 0%, #ffb703 100%); }
+
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg-deep);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.rotate-card {
+  background: var(--surface);
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  padding: 24px 28px;
+  box-shadow: 0 6px 0 var(--ink);
+  max-width: 300px;
+}
+
+.rotate-phone-icon {
+  font-size: 46px;
+  margin-bottom: 10px;
+  animation: rotatePhone 2.2s ease-in-out infinite;
+}
+
+@keyframes rotatePhone {
+  0%, 20% { transform: rotate(0deg); }
+  50%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.rotate-title {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.rotate-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
 
 @media (pointer: coarse), (max-width: 900px) {
   .mobile-controls.visible { display: block; }
   .action-meters { display: none; }
-  .btn { min-height: 38px; }
+  .btn { min-height: 36px; }
 }
 
-@media (max-width: 900px) and (orientation: portrait) {
-  #app {
-    align-items: flex-start;
-    padding-top: max(12px, env(safe-area-inset-top));
-  }
-  .stage-wrap {
-    width: 100vw;
-    height: min(56dvh, calc(100vw * 700 / 1120));
-  }
+@media (pointer: coarse) and (orientation: portrait), (max-width: 760px) and (orientation: portrait) {
+  .rotate-overlay { display: flex; }
+  .mobile-controls { display: none !important; }
 }
 
-@media (max-height: 540px) and (orientation: landscape) {
+@media (pointer: coarse) and (orientation: landscape), (max-height: 560px) and (orientation: landscape) {
+  .hide-mobile { display: none !important; }
+  #app { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .stage-wrap {
     width: min(100vw, calc(100dvh * 1120 / 700));
     height: min(100dvh, calc(100vw * 700 / 1120));
   }
-  .hud-bar { padding: 6px 10px; gap: 6px; }
-  .pill { font-size: 11px; padding: 3px 8px; }
+  .hud-top { padding: 3px 10px; gap: 6px; align-items: center; }
+  .hud-top .hud-group { flex-wrap: nowrap; gap: 4px; }
+  .hud-top .pill { font-size: 10.5px; padding: 2px 7px; border-width: 2px; box-shadow: 0 1.5px 0 var(--ink); }
+  .hud-top .btn-sm { padding: 2px 6px; min-height: 24px; font-size: 10.5px; border-width: 2px; box-shadow: 0 1.5px 0 var(--ink); }
+  .boss-bar-wrap { padding: 2px 8px; max-width: 220px; border-width: 2px; }
+  .boss-bar-title { font-size: 10px; margin-bottom: 2px; }
+  .boss-bar-track { height: 6px; }
+  .hud-bottom { padding: 2px 8px max(2px, env(safe-area-inset-bottom)); }
+  .squad-strip { padding: 2px 5px; gap: 3px; border-width: 2px; border-radius: 10px; box-shadow: 0 2px 0 var(--ink); }
+  .mini-hero-chip { min-width: 26px; padding: 2px 3px; border-width: 1.5px; border-radius: 6px; }
+  .mini-hero-chip canvas { width: 20px; height: 20px; }
+  .mini-role-dot { display: none; }
+  .mini-hp-bar { width: 20px; height: 3.5px; margin-top: 1px; }
+  .joy-base { width: 92px; height: 92px; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .joy-knob { width: 40px; height: 40px; }
+  .mobile-action-group { right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .touch-dash { width: 68px; height: 68px; font-size: 12px; }
 }
 
 @media (max-width: 900px) {
   .snkrx-shop {
     height: 100dvh;
-    padding: 10px 10px calc(86px + env(safe-area-inset-bottom));
+    padding: 10px 10px calc(76px + env(safe-area-inset-bottom));
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -1433,7 +1475,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    padding: 8px 14px max(8px, env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 2.5px solid var(--ink);
     z-index: 30;

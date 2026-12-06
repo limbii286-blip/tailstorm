@@ -12,7 +12,6 @@ import {
   spawnEnemy,
   spawnParticles,
   spawnRingParticle,
-  triggerSynergyUlt,
   updateArenaSpots,
   updateEncircleWhirlpool,
   updateEnemies,
@@ -451,9 +450,6 @@ export class GameEngine {
         }
       }
       updateEncircleWhirlpool(this.state, this.callbacks);
-      if (input.ultPressed) {
-        triggerSynergyUlt(this.state, this.callbacks);
-      }
       updateWaveSpawning(this.state, dt);
       updateArenaSpots(this.state, dt, this.callbacks);
       updateHeroesCombat(this.state, dt, this.callbacks);

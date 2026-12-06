@@ -21,14 +21,17 @@ app.innerHTML = `
       </div>
     </div>
     <div class="mobile-action-group">
-      <button type="button" class="touch-btn touch-ult" id="touch-ult" aria-label="Sinerji Ultisi">
-        <span>${svgIcon('spark', 15)} ULTİ</span>
-        <span class="touch-dash-bar"><span class="touch-ult-fill" id="touch-ult-fill"></span></span>
-      </button>
       <button type="button" class="touch-btn touch-dash" id="touch-dash" aria-label="Atıl">
         <span>${svgIcon('bolt', 16)} ATIL</span>
         <span class="touch-dash-bar"><span class="touch-dash-fill" id="touch-dash-fill"></span></span>
       </button>
+    </div>
+  </div>
+  <div class="rotate-overlay" id="rotate-overlay" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-phone-icon">📱</div>
+      <div class="rotate-title">Telefonu Yan Çevir</div>
+      <div class="rotate-sub">Göleti tam ekran ve rahat oynamak için ekranı yatay tut.</div>
     </div>
   </div>
 `;
@@ -42,8 +45,17 @@ const joyBase = document.querySelector<HTMLDivElement>('#joy-base')!;
 const joyKnob = document.querySelector<HTMLDivElement>('#joy-knob')!;
 const touchDashBtn = document.querySelector<HTMLButtonElement>('#touch-dash')!;
 const touchDashFill = document.querySelector<HTMLSpanElement>('#touch-dash-fill')!;
-const touchUltBtn = document.querySelector<HTMLButtonElement>('#touch-ult')!;
-const touchUltFill = document.querySelector<HTMLSpanElement>('#touch-ult-fill')!;
+
+function tryLockLandscape(): void {
+  try {
+    if (window.matchMedia?.('(pointer: coarse)').matches) {
+      const ori = screen.orientation as { lock?: (o: string) => Promise<void> } | undefined;
+      void ori?.lock?.('landscape')?.catch(() => {});
+    }
+  } catch {
+    // Ignore orientation lock errors on unsupported browsers
+  }
+}
 
 function haptic(pattern: number | number[]): void {
   try {
@@ -85,10 +97,6 @@ const engine = new GameEngine({
     sound.playPerfectDash();
     haptic([14, 26, 14]);
   },
-  onUlt: () => {
-    sound.playUlt();
-    haptic([22, 28, 36]);
-  },
   onWaveStart: (_wave, isBoss) => {
     sound.setMusicMood(isBoss, false, engine.state.biome);
     sound.playWaveStart(isBoss);
@@ -110,7 +118,10 @@ const engine = new GameEngine({
 sound.setPrefs(engine.persistent.sfxEnabled, engine.persistent.musicEnabled);
 
 const hud = new GameHud(uiLayer, engine, {
-  onPlayClick: () => sound.unlock(),
+  onPlayClick: () => {
+    sound.unlock();
+    tryLockLandscape();
+  },
   onBuy: () => {
     sound.playBuy();
     haptic(8);
@@ -131,7 +142,6 @@ const input: InputState = {
   left: false,
   right: false,
   dashPressed: false,
-  ultPressed: false,
   mouseX: CANVAS_W / 2,
   mouseY: CANVAS_H / 2,
   mouseActive: false,
@@ -144,7 +154,6 @@ let joyPointerId: number | null = null;
 let joyOriginX = 0;
 let joyOriginY = 0;
 let prevGamepadDash = false;
-let prevGamepadUlt = false;
 const keysDown = new Set<string>();
 
 function resetJoystick(): void {
@@ -207,16 +216,6 @@ const triggerDashBtn = (e: PointerEvent) => {
 };
 touchDashBtn.addEventListener('pointerdown', triggerDashBtn);
 
-const triggerUltBtn = (e: PointerEvent) => {
-  e.preventDefault();
-  e.stopPropagation();
-  sound.unlock();
-  input.ultPressed = true;
-  touchUltBtn.classList.add('active');
-  setTimeout(() => touchUltBtn.classList.remove('active'), 160);
-};
-touchUltBtn.addEventListener('pointerdown', triggerUltBtn);
-
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     sound.suspend();
@@ -240,10 +239,6 @@ window.addEventListener('keydown', (e) => {
   if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyW' || code === 'ArrowUp') {
     input.dashPressed = true;
     if (engine.state.phase === 'wave') e.preventDefault();
-  }
-  if ((code === 'KeyQ' || code === 'KeyE') && engine.state.phase === 'wave') {
-    input.ultPressed = true;
-    e.preventDefault();
   }
   if (code === 'KeyM' && engine.state.phase === 'wave') {
     engine.setControlMode(engine.state.controlMode === 'keys' ? 'mouse' : 'keys');
@@ -269,12 +264,8 @@ canvas.addEventListener('mousemove', (e) => {
   input.mouseActive = true;
 });
 
-canvas.addEventListener('mousedown', (e) => {
+canvas.addEventListener('mousedown', () => {
   sound.unlock();
-  if (e.button === 2 && engine.state.phase === 'wave') {
-    input.ultPressed = true;
-    return;
-  }
   if (engine.state.controlMode === 'mouse' && engine.state.phase === 'wave') {
     input.dashPressed = true;
   }
@@ -335,10 +326,6 @@ function pollGamepad(): { left: boolean; right: boolean } {
     const dashBtn = Boolean(pad.buttons[0]?.pressed || pad.buttons[2]?.pressed);
     if (dashBtn && !prevGamepadDash) input.dashPressed = true;
     prevGamepadDash = dashBtn;
-
-    const ultBtn = Boolean(pad.buttons[1]?.pressed || pad.buttons[3]?.pressed || pad.buttons[5]?.pressed);
-    if (ultBtn && !prevGamepadUlt) input.ultPressed = true;
-    prevGamepadUlt = ultBtn;
     break;
   }
   return { left: gpLeft, right: gpRight };
@@ -357,7 +344,6 @@ function frame(now: number): void {
   engine.update(dt, input);
   sound.setIntensity(engine.state.combo);
   input.dashPressed = false;
-  input.ultPressed = false;
 
   renderGame(ctx, engine.state, now / 1000);
   hud.render();
@@ -377,10 +363,6 @@ function frame(now: number): void {
         : Math.max(0, 100 - (engine.state.dashCooldown / cd) * 100);
     touchDashFill.style.width = `${pct}%`;
     touchDashBtn.classList.toggle('ready', engine.state.dashCooldown <= 0);
-
-    const ultPct = Math.min(100, Math.max(0, engine.state.ultCharge));
-    touchUltFill.style.width = `${ultPct}%`;
-    touchUltBtn.classList.toggle('ready', ultPct >= 100);
   }
 
   requestAnimationFrame(frame);

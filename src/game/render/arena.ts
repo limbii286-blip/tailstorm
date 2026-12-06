@@ -180,8 +180,8 @@ export function drawArena(
     ctx.textAlign = 'center';
     const steerLabel =
       state.controlMode === 'mouse'
-        ? 'YÖN: FARE  •  ATILMA: BOŞLUK  •  ÇEMBER ÇİZ: GİRDAP!  •  ULTİ: Q'
-        : 'YÖN: A / D  •  ATILMA: BOŞLUK  •  ÇEMBER ÇİZ: GİRDAP!  •  ULTİ: Q';
+        ? 'YÖN: FARE  •  ATILMA: BOŞLUK  •  ÇEMBER ÇİZ: GİRDAP!'
+        : 'YÖN: A / D  •  ATILMA: BOŞLUK  •  ÇEMBER ÇİZ: GİRDAP!';
     const tw = ctx.measureText(steerLabel).width + 28;
     roundRectPath(ctx, cx - tw / 2, ARENA.y + ARENA.h - 42, tw, 28, 999);
     ctx.fillStyle = 'rgba(43, 36, 64, 0.9)';
