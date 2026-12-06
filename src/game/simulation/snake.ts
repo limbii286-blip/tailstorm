@@ -243,6 +243,13 @@ export function updateSnakeMovement(
       state.headAngle = normalizeAngle(state.headAngle + steer * turnRate * dt);
       state.tutorial.steered = true;
     }
+  } else if (input.joyActive && input.joyAngle !== undefined) {
+    const diff = angleDiff(state.headAngle, input.joyAngle);
+    const maxTurn = turnRate * 1.45 * dt;
+    state.headAngle = normalizeAngle(
+      state.headAngle + clamp(diff, -maxTurn, maxTurn),
+    );
+    if (Math.abs(diff) > 0.08) state.tutorial.steered = true;
   } else if ((state.controlMode === 'mouse' && input.mouseActive) || input.touchActive) {
     const d = dist(aliveHead.x, aliveHead.y, input.mouseX, input.mouseY);
     if (d > 14) {

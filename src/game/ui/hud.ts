@@ -682,7 +682,7 @@ export class GameHud {
     };
 
     this.root.querySelectorAll<HTMLElement>('[data-inspect]').forEach((el) => {
-      el.addEventListener('mouseenter', () => {
+      const showInspect = () => {
         inspector.innerHTML = el.dataset.inspect ?? defaultInspectorHtml;
         clearSynGlow();
         const traits = el.dataset.traits;
@@ -691,7 +691,9 @@ export class GameHud {
             this.root.querySelector(`.snkrx-syn-row[data-syn-id="${t}"]`)?.classList.add('preview-glow');
           }
         }
-      });
+      };
+      el.addEventListener('mouseenter', showInspect);
+      el.addEventListener('pointerdown', showInspect);
       el.addEventListener('mouseleave', () => {
         inspector.innerHTML = defaultInspectorHtml;
         clearSynGlow();

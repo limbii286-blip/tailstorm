@@ -513,6 +513,8 @@ export interface InputState {
   mouseY: number;
   mouseActive: boolean;
   touchActive?: boolean;
+  joyActive?: boolean;
+  joyAngle?: number;
 }
 
 export interface PersistentData {

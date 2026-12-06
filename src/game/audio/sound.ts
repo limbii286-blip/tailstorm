@@ -700,4 +700,16 @@ export class SoundManager {
       this.musicTimer = null;
     }
   }
+
+  public suspend(): void {
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend();
+    }
+  }
+
+  public resume(): void {
+    if (this.ctx && this.ctx.state === 'suspended' && (this.musicEnabled || this.sfxEnabled)) {
+      void this.ctx.resume();
+    }
+  }
 }

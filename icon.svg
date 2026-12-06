@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#3A825B" />
+  <circle cx="64" cy="64" r="46" fill="#BDEEE7" stroke="#2B2440" stroke-width="4" />
+  <ellipse cx="32" cy="70" rx="8" ry="13" fill="#FDE68A" stroke="#2B2440" stroke-width="3.5" transform="rotate(-18 32 70)" />
+  <ellipse cx="96" cy="70" rx="8" ry="13" fill="#FDE68A" stroke="#2B2440" stroke-width="3.5" transform="rotate(18 96 70)" />
+  <circle cx="64" cy="64" r="29" fill="#FFD166" stroke="#2B2440" stroke-width="4" />
+  <ellipse cx="64" cy="75" rx="16" ry="11" fill="#FFFBEB" opacity="0.7" />
+  <circle cx="48" cy="68" r="5" fill="#FF758F" opacity="0.65" />
+  <circle cx="80" cy="68" r="5" fill="#FF758F" opacity="0.65" />
+  <circle cx="53" cy="57" r="4.5" fill="#2B2440" />
+  <circle cx="75" cy="57" r="4.5" fill="#2B2440" />
+  <circle cx="51.6" cy="55.6" r="1.7" fill="#FFFFFF" />
+  <circle cx="73.6" cy="55.6" r="1.7" fill="#FFFFFF" />
+  <ellipse cx="64" cy="67" rx="10" ry="6.2" fill="#FF9F1C" stroke="#2B2440" stroke-width="3.2" />
+  <path d="M58 67.5 Q64 71.5 70 67.5" fill="none" stroke="#2B2440" stroke-width="2" stroke-linecap="round" />
+</svg>

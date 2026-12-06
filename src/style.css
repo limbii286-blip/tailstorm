@@ -1304,20 +1304,62 @@ body {
 .mobile-controls {
   display: none;
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  padding: 0 16px;
-  justify-content: space-between;
-  align-items: flex-end;
+  inset: 0;
   pointer-events: none;
   z-index: 20;
   touch-action: none;
 }
 
-.mobile-steer-group, .mobile-action-group {
+.mobile-joy-zone {
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 0;
+  width: 58%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joy-base {
+  position: fixed;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(255, 253, 247, 0.28);
+  border: 2.5px solid rgba(43, 36, 64, 0.55);
   display: flex;
-  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.65;
+  transition: opacity 0.12s;
+}
+
+.joy-base.active {
+  opacity: 0.96;
+  background: rgba(255, 253, 247, 0.42);
+  transform: translate(-50%, -50%);
+  bottom: auto;
+}
+
+.joy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+
+.mobile-action-group {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
   pointer-events: auto;
   align-items: flex-end;
 }
@@ -1343,28 +1385,61 @@ body {
   touch-action: none;
 }
 
-.touch-dash { width: 74px; height: 74px; font-size: 13px; }
+.touch-dash { width: 78px; height: 78px; font-size: 13px; }
 .touch-dash.ready { background: var(--gold-bright); }
-.touch-ult { width: 66px; height: 66px; font-size: 12px; opacity: 0.7; }
+.touch-ult { width: 68px; height: 68px; font-size: 12px; opacity: 0.7; }
 .touch-ult.ready { opacity: 1; background: var(--crimson); color: #ffffff; }
 .touch-dash-bar { width: 42px; height: 5px; background: #e2e8f0; border: 1px solid var(--ink); border-radius: 999px; overflow: hidden; }
 .touch-dash-fill { display: block; height: 100%; width: 100%; background: #0284c7; }
 .touch-ult-fill { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff4d6d 0%, #ffb703 100%); }
 
 @media (pointer: coarse), (max-width: 900px) {
-  .mobile-controls.visible { display: flex; }
+  .mobile-controls.visible { display: block; }
   .action-meters { display: none; }
+  .btn { min-height: 38px; }
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  #app {
+    align-items: flex-start;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .stage-wrap {
+    width: 100vw;
+    height: min(56dvh, calc(100vw * 700 / 1120));
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .stage-wrap {
+    width: min(100vw, calc(100dvh * 1120 / 700));
+    height: min(100dvh, calc(100vw * 700 / 1120));
+  }
+  .hud-bar { padding: 6px 10px; gap: 6px; }
+  .pill { font-size: 11px; padding: 3px 8px; }
 }
 
 @media (max-width: 900px) {
-  .stage-wrap {
-    width: 100vw;
-    height: min(64dvh, calc(100vw * 700 / 1120));
-    border-radius: 0;
+  .snkrx-shop {
+    height: 100dvh;
+    padding: 10px 10px calc(86px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
-  .snkrx-shop { padding: 10px; overflow-y: auto; }
   .snkrx-grid { grid-template-columns: 1fr; }
   .snkrx-cards-grid { grid-template-columns: repeat(2, 1fr); }
+  .snkrx-go-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 2.5px solid var(--ink);
+    z-index: 30;
+    box-shadow: 0 -6px 20px rgba(43, 36, 64, 0.16);
+  }
+  .snkrx-inspector { min-height: 36px; font-size: 11.5px; }
   .starter-grid, .draft-grid, .codex-grid { grid-template-columns: 1fr; }
   .starter-card { flex-direction: row; text-align: left; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }

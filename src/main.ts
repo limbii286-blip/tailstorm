@@ -15,9 +15,10 @@ app.innerHTML = `
   </div>
   <div class="ui-layer" id="ui-layer"></div>
   <div class="mobile-controls" id="mobile-controls" aria-hidden="true">
-    <div class="mobile-steer-group">
-      <button type="button" class="touch-btn" id="touch-left" aria-label="Sola Dön">◀</button>
-      <button type="button" class="touch-btn" id="touch-right" aria-label="Sağa Dön">▶</button>
+    <div class="mobile-joy-zone" id="mobile-joy-zone">
+      <div class="joy-base" id="joy-base">
+        <div class="joy-knob" id="joy-knob"></div>
+      </div>
     </div>
     <div class="mobile-action-group">
       <button type="button" class="touch-btn touch-ult" id="touch-ult" aria-label="Sinerji Ultisi">
@@ -36,12 +37,23 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas')!;
 const ctx = canvas.getContext('2d')!;
 const uiLayer = document.querySelector<HTMLDivElement>('#ui-layer')!;
 const mobileControls = document.querySelector<HTMLDivElement>('#mobile-controls')!;
-const touchLeftBtn = document.querySelector<HTMLButtonElement>('#touch-left')!;
-const touchRightBtn = document.querySelector<HTMLButtonElement>('#touch-right')!;
+const joyZone = document.querySelector<HTMLDivElement>('#mobile-joy-zone')!;
+const joyBase = document.querySelector<HTMLDivElement>('#joy-base')!;
+const joyKnob = document.querySelector<HTMLDivElement>('#joy-knob')!;
 const touchDashBtn = document.querySelector<HTMLButtonElement>('#touch-dash')!;
 const touchDashFill = document.querySelector<HTMLSpanElement>('#touch-dash-fill')!;
 const touchUltBtn = document.querySelector<HTMLButtonElement>('#touch-ult')!;
 const touchUltFill = document.querySelector<HTMLSpanElement>('#touch-ult-fill')!;
+
+function haptic(pattern: number | number[]): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore vibration errors on unsupported browsers
+  }
+}
 
 function setupCanvasDpr(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -58,13 +70,25 @@ const engine = new GameEngine({
   onAttack: (style) => sound.playAttack(style),
   onHit: (isCrit) => sound.playHit(isCrit),
   onEnemyPop: (isBoss) => sound.playEnemyPop(isBoss),
-  onHeroHurt: () => sound.playHeroHurt(),
+  onHeroHurt: () => {
+    sound.playHeroHurt();
+    haptic(16);
+  },
   onCoin: (combo) => sound.playCoin(combo),
   onHeal: () => sound.playHeal(),
   onWallBounce: () => sound.playBounce(),
-  onDash: () => sound.playDash(),
-  onPerfectDash: () => sound.playPerfectDash(),
-  onUlt: () => sound.playUlt(),
+  onDash: () => {
+    sound.playDash();
+    haptic(10);
+  },
+  onPerfectDash: () => {
+    sound.playPerfectDash();
+    haptic([14, 26, 14]);
+  },
+  onUlt: () => {
+    sound.playUlt();
+    haptic([22, 28, 36]);
+  },
   onWaveStart: (_wave, isBoss) => {
     sound.setMusicMood(isBoss, false, engine.state.biome);
     sound.playWaveStart(isBoss);
@@ -89,10 +113,12 @@ const hud = new GameHud(uiLayer, engine, {
   onPlayClick: () => sound.unlock(),
   onBuy: () => {
     sound.playBuy();
+    haptic(8);
     engine.saveActiveRun();
   },
   onMerge: (tier) => {
     sound.playMerge(tier);
+    haptic([16, 22, 26]);
     engine.saveActiveRun();
   },
   onToggleAudio: () => {
@@ -110,61 +136,101 @@ const input: InputState = {
   mouseY: CANVAS_H / 2,
   mouseActive: false,
   touchActive: false,
+  joyActive: false,
+  joyAngle: 0,
 };
 
-let touchLeftHeld = false;
-let touchRightHeld = false;
+let joyPointerId: number | null = null;
+let joyOriginX = 0;
+let joyOriginY = 0;
 let prevGamepadDash = false;
 let prevGamepadUlt = false;
 const keysDown = new Set<string>();
 
-function bindHoldButton(btn: HTMLButtonElement, onChange: (held: boolean) => void): void {
-  const down = (e: Event) => {
-    e.preventDefault();
-    sound.unlock();
-    btn.classList.add('active');
-    onChange(true);
-  };
-  const up = (e: Event) => {
-    e.preventDefault();
-    btn.classList.remove('active');
-    onChange(false);
-  };
-  btn.addEventListener('pointerdown', down);
-  btn.addEventListener('pointerup', up);
-  btn.addEventListener('pointercancel', up);
-  btn.addEventListener('pointerleave', up);
-  btn.addEventListener('touchstart', down, { passive: false });
-  btn.addEventListener('touchend', up, { passive: false });
-  btn.addEventListener('touchcancel', up, { passive: false });
+function resetJoystick(): void {
+  joyPointerId = null;
+  input.joyActive = false;
+  joyBase.classList.remove('active');
+  joyBase.style.left = '';
+  joyBase.style.top = '';
+  joyKnob.style.transform = '';
 }
 
-bindHoldButton(touchLeftBtn, (held) => {
-  touchLeftHeld = held;
-});
-bindHoldButton(touchRightBtn, (held) => {
-  touchRightHeld = held;
+joyZone.addEventListener('pointerdown', (e) => {
+  if (joyPointerId !== null) return;
+  e.preventDefault();
+  sound.unlock();
+  joyPointerId = e.pointerId;
+  joyZone.setPointerCapture?.(e.pointerId);
+  joyOriginX = e.clientX;
+  joyOriginY = e.clientY;
+  joyBase.style.left = `${e.clientX}px`;
+  joyBase.style.top = `${e.clientY}px`;
+  joyBase.classList.add('active');
+  joyKnob.style.transform = 'translate(0px, 0px)';
 });
 
-const triggerDashBtn = (e: Event) => {
+joyZone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joyPointerId) return;
   e.preventDefault();
+  const dx = e.clientX - joyOriginX;
+  const dy = e.clientY - joyOriginY;
+  const d = Math.hypot(dx, dy);
+  const maxR = 46;
+  const scale = d > maxR && d > 0 ? maxR / d : 1;
+  const kx = dx * scale;
+  const ky = dy * scale;
+  joyKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+  if (d >= 8) {
+    input.joyActive = true;
+    input.joyAngle = Math.atan2(dy, dx);
+  } else {
+    input.joyActive = false;
+  }
+});
+
+const endJoy = (e: PointerEvent) => {
+  if (e.pointerId !== joyPointerId) return;
+  resetJoystick();
+};
+joyZone.addEventListener('pointerup', endJoy);
+joyZone.addEventListener('pointercancel', endJoy);
+joyZone.addEventListener('lostpointercapture', endJoy);
+
+const triggerDashBtn = (e: PointerEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
   sound.unlock();
   input.dashPressed = true;
   touchDashBtn.classList.add('active');
   setTimeout(() => touchDashBtn.classList.remove('active'), 140);
 };
 touchDashBtn.addEventListener('pointerdown', triggerDashBtn);
-touchDashBtn.addEventListener('touchstart', triggerDashBtn, { passive: false });
 
-const triggerUltBtn = (e: Event) => {
+const triggerUltBtn = (e: PointerEvent) => {
   e.preventDefault();
+  e.stopPropagation();
   sound.unlock();
   input.ultPressed = true;
   touchUltBtn.classList.add('active');
   setTimeout(() => touchUltBtn.classList.remove('active'), 160);
 };
 touchUltBtn.addEventListener('pointerdown', triggerUltBtn);
-touchUltBtn.addEventListener('touchstart', triggerUltBtn, { passive: false });
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    sound.suspend();
+    keysDown.clear();
+    resetJoystick();
+    input.touchActive = false;
+    if (engine.state.phase === 'wave' && !engine.state.paused) {
+      engine.state.paused = true;
+      hud.render(true);
+    }
+  } else {
+    sound.resume();
+  }
+});
 
 window.addEventListener('keydown', (e) => {
   sound.unlock();
@@ -281,12 +347,12 @@ function pollGamepad(): { left: boolean; right: boolean } {
 let lastTime = performance.now();
 
 function frame(now: number): void {
-  const dt = (now - lastTime) / 1000;
+  const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
   lastTime = now;
 
   const gp = pollGamepad();
-  input.left = keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchLeftHeld || gp.left;
-  input.right = keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchRightHeld || gp.right;
+  input.left = keysDown.has('KeyA') || keysDown.has('ArrowLeft') || gp.left;
+  input.right = keysDown.has('KeyD') || keysDown.has('ArrowRight') || gp.right;
 
   engine.update(dt, input);
   sound.setIntensity(engine.state.combo);
@@ -300,6 +366,9 @@ function frame(now: number): void {
     (engine.state.phase === 'wave' || engine.state.phase === 'wave_clear') &&
     !engine.state.paused;
   mobileControls.classList.toggle('visible', showMobileControls);
+  if (!showMobileControls && joyPointerId !== null) {
+    resetJoystick();
+  }
   if (showMobileControls) {
     const cd = getEffectiveDashCooldown(engine.state);
     const pct =
