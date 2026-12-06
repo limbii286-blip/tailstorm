@@ -184,7 +184,7 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 3. Glowing Festival Lantern Dragon Spine Ribbon
+  // 3. Duckling Caravan Water-Wake & Sunny Golden Ribbon
   const aliveHeroes = state.squad.filter((h) => h.alive);
   if (aliveHeroes.length >= 2) {
     const ribbonPts =
@@ -197,41 +197,38 @@ export function renderGame(
       ctx.lineJoin = 'round';
       const hasStatic = state.relics.includes('static_ribbon');
 
-      // Outer warm dragon spirit aura
+      // Soft white pond foam wake
       ctx.beginPath();
       ctx.moveTo(ribbonPts[0].x, ribbonPts[0].y);
       for (let i = 1; i < ribbonPts.length; i++) {
         ctx.lineTo(ribbonPts[i].x, ribbonPts[i].y);
       }
-      ctx.strokeStyle = hasStatic ? 'rgba(56, 189, 248, 0.32)' : 'rgba(255, 77, 90, 0.35)';
-      ctx.lineWidth = 22;
+      ctx.strokeStyle = hasStatic ? 'rgba(56, 189, 248, 0.36)' : 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 20;
       ctx.stroke();
 
-      // Crimson silk body
-      ctx.strokeStyle = hasStatic ? '#0EA5E9' : '#D93848';
+      // Ink border + sunny sky/gold ribbon
+      ctx.strokeStyle = INK_COLOR;
       ctx.lineWidth = 11;
       ctx.stroke();
 
-      // Inner gold festival embroidery thread
-      ctx.strokeStyle = hasStatic ? '#E0F2FE' : '#FFD166';
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = hasStatic ? '#38BDF8' : '#FFD166';
+      ctx.lineWidth = 6.5;
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      // Flowing golden dragon tail tassel behind the last hero
+      // Playful paddling ripple splashes behind the last duckling
       const tailEnd = ribbonPts[ribbonPts.length - 1];
       const tailPrev = ribbonPts[Math.max(0, ribbonPts.length - 2)];
       const tailAng = Math.atan2(tailEnd.y - tailPrev.y, tailEnd.x - tailPrev.x);
-      const sway = Math.sin(time * 9) * 0.28;
-      ctx.strokeStyle = '#FFD166';
+      const sway = Math.sin(time * 9) * 0.25;
+      ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 3;
-      for (const offset of [-0.25, 0, 0.25]) {
+      for (const offset of [-0.35, 0, 0.35]) {
         ctx.beginPath();
         ctx.moveTo(tailEnd.x, tailEnd.y);
         ctx.lineTo(
-          tailEnd.x + Math.cos(tailAng + offset + sway) * 20,
-          tailEnd.y + Math.sin(tailAng + offset + sway) * 20,
+          tailEnd.x + Math.cos(tailAng + offset + sway) * 16,
+          tailEnd.y + Math.sin(tailAng + offset + sway) * 16,
         );
         ctx.stroke();
       }
@@ -532,7 +529,7 @@ export function renderGame(
   for (const ft of state.floatingTexts) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-    ctx.font = `700 ${Math.round(14 * ft.scale)}px "Archivo Black", "Space Grotesk", sans-serif`;
+    ctx.font = `700 ${Math.round(14 * ft.scale)}px "Fredoka", "Space Grotesk", sans-serif`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = INK_COLOR;
     ctx.strokeText(ft.text, ft.x, ft.y);
@@ -568,9 +565,9 @@ export function renderGame(
   // 11. Wave / Boss / Clear / Combo Banners
   if (state.combo >= 5 && state.phase === 'wave') {
     ctx.save();
-    drawComicBurst(ctx, ARENA.x + ARENA.w - 148, ARENA.y + 27, 6, 12, 5.5, '#FFD166', '#FF4D5A');
+    drawComicBurst(ctx, ARENA.x + ARENA.w - 148, ARENA.y + 27, 6, 12, 5.5, '#FFD166', '');
     ctx.textAlign = 'right';
-    ctx.font = '700 20px "Archivo Black", sans-serif';
+    ctx.font = '700 20px "Fredoka", "Archivo Black", sans-serif';
     ctx.lineWidth = 4.5;
     ctx.strokeStyle = INK_COLOR;
     const comboText = `x${state.combo} KOMBO!`;
@@ -585,12 +582,12 @@ export function renderGame(
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.textAlign = 'center';
-    ctx.font = '700 34px "Archivo Black", sans-serif';
+    ctx.font = '700 34px "Fredoka", "Archivo Black", sans-serif';
     ctx.lineWidth = 6;
     ctx.strokeStyle = INK_COLOR;
     const label = state.bossBannerTimer > 0 ? `BOSS: ${state.bossBannerName}!` : `DALGA ${state.wave}`;
     ctx.strokeText(label, CANVAS_W / 2, ARENA.y + 82);
-    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF4D5A' : '#FFD166';
+    ctx.fillStyle = state.bossBannerTimer > 0 ? '#FF4D6D' : '#FFD166';
     ctx.fillText(label, CANVAS_W / 2, ARENA.y + 82);
     ctx.restore();
   }
@@ -598,12 +595,12 @@ export function renderGame(
   if (state.phase === 'wave_clear') {
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.font = '700 40px "Archivo Black", sans-serif';
+    ctx.font = '700 40px "Fredoka", "Archivo Black", sans-serif';
     ctx.lineWidth = 7;
     ctx.strokeStyle = INK_COLOR;
-    ctx.strokeText('GEÇİT TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.strokeText('GÖLET TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.fillStyle = '#FFD166';
-    ctx.fillText('GEÇİT TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
+    ctx.fillText('GÖLET TEMİZLENDİ!', CANVAS_W / 2, CANVAS_H / 2 - 20);
     ctx.restore();
   }
 

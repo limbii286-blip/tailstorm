@@ -1,21 +1,21 @@
 :root {
-  --bg-deep: #0b0c18;
-  --surface: rgba(18, 20, 36, 0.94);
-  --surface-elevated: rgba(25, 28, 48, 0.97);
-  --surface-card: rgba(31, 34, 58, 0.94);
-  --border: rgba(255, 224, 178, 0.12);
-  --border-strong: rgba(255, 224, 178, 0.24);
-  --text: #faf6f0;
-  --text-muted: #a6a3b8;
-  --text-dim: #6e6b82;
+  --bg-deep: #1b4332;
+  --surface: rgba(24, 38, 36, 0.94);
+  --surface-elevated: rgba(28, 46, 43, 0.97);
+  --surface-card: rgba(34, 54, 50, 0.94);
+  --border: rgba(255, 224, 130, 0.18);
+  --border-strong: rgba(255, 224, 130, 0.34);
+  --text: #fffdf7;
+  --text-muted: #cbe4d8;
+  --text-dim: #8bb5a3;
   --gold: #ffd166;
-  --gold-soft: rgba(255, 209, 102, 0.16);
-  --crimson: #e63946;
-  --crimson-bright: #ff4d5a;
-  --crimson-soft: rgba(230, 57, 70, 0.2);
-  --jade: #00d4c8;
-  --jade-soft: rgba(0, 212, 200, 0.16);
-  --sakura: #ff8fb1;
+  --gold-soft: rgba(255, 209, 102, 0.2);
+  --crimson: #ff6b6b;
+  --crimson-bright: #ff4d6d;
+  --crimson-soft: rgba(255, 107, 107, 0.2);
+  --jade: #38bdf8;
+  --jade-soft: rgba(56, 189, 248, 0.18);
+  --sakura: #ffd166;
   --violet: #c084fc;
   --sky: #38bdf8;
   --emerald: #34d399;
@@ -217,7 +217,7 @@ body {
   color: #fda4af;
 }
 
-/* ==================== TITLE SCREEN (RUHLAR GEÇİDİ) ==================== */
+/* ==================== TITLE SCREEN (DUCKSTORM) ==================== */
 .title-overlay {
   position: absolute;
   inset: 0;
@@ -225,7 +225,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 50% 30%, rgba(25, 16, 38, 0.6) 0%, rgba(9, 10, 20, 0.92) 100%);
+  background: radial-gradient(circle at 50% 25%, rgba(45, 106, 79, 0.45) 0%, rgba(20, 42, 34, 0.88) 100%);
   backdrop-filter: blur(4px);
   padding: 18px 24px;
   gap: 14px;
@@ -246,21 +246,21 @@ body {
   font-weight: 700;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: var(--sakura);
-  background: rgba(255, 143, 177, 0.14);
-  border: 1px solid rgba(255, 143, 177, 0.35);
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.16);
+  border: 1px solid rgba(255, 209, 102, 0.42);
   padding: 4px 14px;
   border-radius: 999px;
 }
 
 .title-logo {
-  font-family: 'Archivo Black', sans-serif;
-  font-size: clamp(38px, 5.2vw, 58px);
-  letter-spacing: 2.5px;
-  color: #fff6e6;
+  font-family: 'Fredoka', 'Archivo Black', sans-serif;
+  font-size: clamp(40px, 5.4vw, 62px);
+  letter-spacing: 2px;
+  color: #ffd166;
   text-shadow:
-    0 0 28px rgba(255, 77, 90, 0.45),
-    0 4px 0 #8a1c28;
+    0 0 26px rgba(255, 209, 102, 0.45),
+    0 5px 0 #b45309;
   margin: 0;
   line-height: 1.05;
 }

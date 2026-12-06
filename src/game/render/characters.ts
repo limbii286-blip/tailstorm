@@ -3,8 +3,8 @@ import { getHeroDef } from '../data/heroes';
 import {
   drawCircleOutline,
   drawComicBurst,
-  drawRisoCircle,
-  drawRisoPoly,
+  drawKawaiiCircle,
+  drawKawaiiPoly,
 } from './palette';
 
 export interface DrawHeroOptions {
@@ -23,9 +23,9 @@ export interface DrawHeroOptions {
 }
 
 /**
- * Draws any of the 12 Tailstorm classes in bold Risograph Indie Comic Zine style:
- * sharp graphic silhouettes, off-register neon print shadows, halftone shading,
- * and expressive comic eyes/visors.
+ * Draws any of the 18 Duckstorm costumed duckling heroes in Kawaii flat-vector style:
+ * plump rounded bodies, flapping little wings, rosy cheeks, glossy eyes, orange duck bills,
+ * distinct class costume hats/accessories, and a golden crown/feather when leading the caravan.
  */
 export function drawHero(
   ctx: CanvasRenderingContext2D,
@@ -33,45 +33,46 @@ export function drawHero(
   opts: DrawHeroOptions,
 ): void {
   const def = getHeroDef(defId);
-  const r = opts.radius ?? 16;
+  const r = opts.radius ?? 17;
   const tier = opts.tier ?? 1;
   const phase = opts.animPhase ?? 0;
   const atk = opts.attackAnim ?? 0;
   const bob = Math.sin(phase) * 0.06 + (atk > 0 ? Math.sin(atk * 18) * 0.14 : 0);
+  const wingFlap = Math.sin(phase * 1.6) * 0.18;
 
   ctx.save();
   ctx.translate(opts.x, opts.y);
 
-  // Hard comic ink ground shadow
+  // Soft kawaii oval ground shadow
   if (opts.showShadow !== false) {
-    ctx.fillStyle = 'rgba(20, 17, 36, 0.32)';
+    ctx.fillStyle = 'rgba(43, 36, 64, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(2, r * 0.86, r * 0.92, r * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, r * 0.88, r * 0.88, r * 0.34, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Tier 2 / Tier 3 comic split-print aura
+  // Tier 2 / Tier 3 sparkle aura
   if (tier === 2 && !opts.flash) {
     ctx.beginPath();
     ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
-    ctx.strokeStyle = '#00D4C8';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([6, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (tier === 3 && !opts.flash) {
     ctx.save();
     ctx.rotate(phase * 0.25);
-    drawComicBurst(ctx, 0, 0, 10, r + 9, r + 3, 'rgba(255, 214, 10, 0.35)', '#FF3B6B');
+    drawComicBurst(ctx, 0, 0, 10, r + 9, r + 3, 'rgba(255, 209, 102, 0.4)', '#FF8FAB');
     ctx.restore();
   }
 
-  // Head indicator bracket
+  // Leader Duckling Golden Halo
   if (opts.isHead) {
     ctx.beginPath();
     ctx.arc(0, 0, r + 5.5, 0, Math.PI * 2);
-    ctx.strokeStyle = '#FFD60A';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#FFD166';
+    ctx.lineWidth = 3.2;
     ctx.stroke();
   }
 
@@ -80,575 +81,475 @@ export function drawHero(
   const bodyFill = opts.flash ? '#FFFFFF' : def.primaryColor;
   const secFill = opts.flash ? '#FFFFFF' : def.secondaryColor;
   const accFill = opts.flash ? '#FFFFFF' : def.accentColor;
-  const risoOffset = opts.flash ? '' : '#00D4C8';
 
-  // Sharp graphic class silhouette
+  // 1. Little flapping duckling wings on left & right
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side * r * 0.88, r * 0.14);
+    ctx.rotate(side * (0.28 + wingFlap));
+    ctx.fillStyle = secFill;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.28, r * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = INK_COLOR;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. Plump Kawaii Duckling Body
+  drawKawaiiCircle(ctx, 0, 0, r, bodyFill, 2.8, INK_COLOR);
+
+  // Ghost sheet hem for Çarşaflı Hayalet (wraith)
+  if (def.id === 'wraith' && !opts.flash) {
+    drawKawaiiPoly(
+      ctx,
+      [
+        [-r * 0.92, r * 0.3],
+        [-r * 0.6, r * 1.0],
+        [-r * 0.2, r * 0.72],
+        [r * 0.2, r * 1.0],
+        [r * 0.6, r * 0.72],
+        [r * 0.92, r * 0.3],
+      ],
+      '#F8FAFC',
+      2.4,
+    );
+  }
+
+  // Soft cream belly patch
+  if (!opts.flash && def.id !== 'wraith') {
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.38, r * 0.54, r * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. Cute Rosy Cheeks
+  if (!opts.flash) {
+    const lookX = Math.cos(opts.angle) * (r * 0.16);
+    const lookY = Math.sin(opts.angle) * (r * 0.12);
+    ctx.fillStyle = 'rgba(255, 117, 143, 0.58)';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(lookX + side * r * 0.48, lookY + r * 0.16, r * 0.18, r * 0.11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 4. Glossy Kawaii Eyes tracking facing angle
+  const lookX = Math.cos(opts.angle) * (r * 0.2);
+  const lookY = Math.sin(opts.angle) * (r * 0.14);
+  const eyeSpread = r * 0.34;
+  const eyeR = Math.max(2.8, r * 0.18);
+
+  for (const side of [-1, 1]) {
+    const ex = lookX + side * eyeSpread;
+    const ey = lookY - r * 0.12;
+    ctx.beginPath();
+    ctx.arc(ex, ey, eyeR, 0, Math.PI * 2);
+    ctx.fillStyle = def.id === 'wraith' ? '#2B2440' : INK_COLOR;
+    ctx.fill();
+
+    // Big glossy white sparkle catchlight
+    ctx.beginPath();
+    ctx.arc(ex - eyeR * 0.28, ey - eyeR * 0.32, eyeR * 0.38, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+
+    // Pirate / Sniper monocle / eyepatch for Korsan Yavru (glint)
+    if (def.id === 'glint' && side === -1) {
+      ctx.beginPath();
+      ctx.arc(ex, ey, eyeR + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = INK_COLOR;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(ex - r * 0.4, ey - r * 0.25);
+      ctx.lineTo(ex + r * 0.35, ey + r * 0.15);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (def.id === 'kestrel' && !opts.flash) {
+      // Cool sunglasses for Frizbi Ustası
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(ex - eyeR * 1.35, ey - eyeR * 0.85, eyeR * 2.7, eyeR * 1.7);
+      ctx.strokeStyle = '#FFD166';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(ex - eyeR * 1.35, ey - eyeR * 0.85, eyeR * 2.7, eyeR * 1.7);
+    }
+  }
+
+  // 5. Cute Rounded Orange Duck Bill!
+  const bx = lookX + Math.cos(opts.angle) * (r * 0.16);
+  const by = lookY + r * 0.12 + Math.sin(opts.angle) * (r * 0.06);
+  ctx.fillStyle = opts.flash ? '#FFFFFF' : '#FF9F1C';
+  ctx.beginPath();
+  ctx.ellipse(bx, by, r * 0.32, r * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = INK_COLOR;
+  ctx.stroke();
+
+  // Smile line on bill
+  ctx.beginPath();
+  ctx.arc(bx, by - 0.5, r * 0.18, 0.2, Math.PI - 0.2);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = INK_COLOR;
+  ctx.stroke();
+
+  // 6. Distinct Kawaii Class Costume Hats & Accessories
   switch (def.id) {
     case 'bramble': {
-      // Şövalye: Spiked shoulder crest + angular hexagon knight-helm + gold plume
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + phase * 0.08;
-        ctx.save();
-        ctx.rotate(a);
-        drawRisoPoly(
-          ctx,
-          [
-            [-r * 0.24, -r * 0.72],
-            [0, -r * 1.28],
-            [r * 0.24, -r * 0.72],
-          ],
-          secFill,
-          '#FF3B6B',
-          2,
-        );
-        ctx.restore();
-      }
-      drawRisoPoly(
+      // Şövalye Yavru: Cute tin pot helmet + red plume
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.65, -r * 0.8],
-          [r * 0.65, -r * 0.8],
-          [r * 1.02, 0],
-          [r * 0.65, r * 0.85],
-          [-r * 0.65, r * 0.85],
-          [-r * 1.02, 0],
+          [-r * 0.82, -r * 0.55],
+          [-r * 0.65, -r * 1.15],
+          [r * 0.65, -r * 1.15],
+          [r * 0.82, -r * 0.55],
         ],
-        bodyFill,
-        risoOffset,
-        2.6,
+        secFill,
+        2.4,
       );
-      // Gold plume
-      drawRisoPoly(
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.28, -r * 0.82],
-          [0, -r * 1.32],
-          [r * 0.34, -r * 0.82],
+          [-r * 0.22, -r * 1.15],
+          [0, -r * 1.52],
+          [r * 0.26, -r * 1.15],
         ],
-        accFill,
-        '#FF3B6B',
+        '#FF4D6D',
         2,
       );
       break;
     }
 
     case 'pip': {
-      // Okçu: Sleek winged diamond cloak + sweeping feather
-      for (const side of [-1, 1]) {
-        drawRisoPoly(
-          ctx,
-          [
-            [side * r * 0.4, -r * 0.3],
-            [side * r * 1.35, -r * 0.15],
-            [side * r * 0.95, r * 0.45],
-          ],
-          secFill,
-          '#FFD60A',
-          2,
-        );
-      }
-      drawRisoPoly(
+      // Okçu Yavru: Robin Hood feathered green cap
+      drawKawaiiPoly(
         ctx,
         [
-          [0, -r * 1.05],
-          [r * 0.95, 0],
-          [0, r * 0.98],
-          [-r * 0.95, 0],
+          [-r * 0.85, -r * 0.55],
+          [0, -r * 1.25],
+          [r * 0.85, -r * 0.55],
         ],
-        bodyFill,
-        risoOffset,
-        2.6,
+        secFill,
+        2.4,
+      );
+      drawKawaiiPoly(
+        ctx,
+        [
+          [r * 0.25, -r * 0.85],
+          [r * 0.88, -r * 1.38],
+          [r * 0.58, -r * 0.7],
+        ],
+        '#FFD166',
+        1.8,
       );
       break;
     }
 
     case 'ember': {
-      // Ateş Büyücüsü: Plump body + bold crooked wizard hat with gold band
-      drawRisoCircle(ctx, 0, r * 0.12, r * 0.9, bodyFill, '#FFD60A', 2.6);
-      // Hat brim
-      drawRisoPoly(
+      // Büyücü Yavru: Pointy starry wizard hat
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 1.1, -r * 0.35],
-          [r * 1.1, -r * 0.35],
-          [r * 0.85, -r * 0.58],
-          [-r * 0.85, -r * 0.58],
+          [-r * 1.05, -r * 0.48],
+          [r * 1.05, -r * 0.48],
+          [r * 0.78, -r * 0.68],
+          [-r * 0.78, -r * 0.68],
         ],
-        '#2B1B54',
-        '#FF3B6B',
+        '#5B21B6',
         2.2,
       );
-      // Crooked pointy cone
-      drawRisoPoly(
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.62, -r * 0.54],
-          [r * 0.25, -r * 1.48],
-          [r * 0.62, -r * 0.54],
+          [-r * 0.58, -r * 0.65],
+          [r * 0.18, -r * 1.5],
+          [r * 0.58, -r * 0.65],
         ],
-        '#4C1D95',
-        '#00D4C8',
+        '#7C3AED',
         2.4,
       );
-      // Gold band
-      ctx.fillStyle = accFill;
-      ctx.fillRect(-r * 0.54, -r * 0.66, r * 1.08, r * 0.16);
-      ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(-r * 0.54, -r * 0.66, r * 1.08, r * 0.16);
+      drawCircleOutline(ctx, 0, -r * 0.95, 3, '#FFD166', 1.4);
       break;
     }
 
     case 'pebble': {
-      // Buz Muhafızı: Octagonal ice-fortress shield
-      drawRisoPoly(
-        ctx,
-        [
-          [-r * 0.45, -r],
-          [r * 0.45, -r],
-          [r, -r * 0.45],
-          [r, r * 0.45],
-          [r * 0.45, r],
-          [-r * 0.45, r],
-          [-r, r * 0.45],
-          [-r, -r * 0.45],
-        ],
-        secFill,
-        '#00D4C8',
-        2.6,
-      );
-      drawRisoCircle(ctx, 0, 0, r * 0.72, bodyFill, '', 2.2);
+      // Buzlu Yavru: Cozy winter earmuffs & scarf
+      drawKawaiiCircle(ctx, -r * 0.92, -r * 0.22, r * 0.28, '#38BDF8', 2.2);
+      drawKawaiiCircle(ctx, r * 0.92, -r * 0.22, r * 0.28, '#38BDF8', 2.2);
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.2, r * 0.96, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 4;
+      ctx.stroke();
       break;
     }
 
     case 'clover': {
-      // Şifacı: Botanical mushroom-cleric hood + bold healing cross
-      drawRisoCircle(ctx, 0, r * 0.08, r * 0.9, bodyFill, risoOffset, 2.5);
-      drawRisoPoly(
+      // Doktor Yavru: Nurse/doctor cap with bright cross
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 1.08, -r * 0.15],
-          [-r * 0.72, -r * 0.92],
-          [0, -r * 1.12],
-          [r * 0.72, -r * 0.92],
-          [r * 1.08, -r * 0.15],
+          [-r * 0.62, -r * 0.65],
+          [-r * 0.5, -r * 1.15],
+          [r * 0.5, -r * 1.15],
+          [r * 0.62, -r * 0.65],
         ],
-        secFill,
-        '#FFD60A',
+        '#FFFFFF',
         2.4,
       );
-      // Crisp white healing cross sigil
-      const cy = -r * 0.65;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(-r * 0.24, cy - r * 0.09, r * 0.48, r * 0.18);
-      ctx.fillRect(-r * 0.09, cy - r * 0.24, r * 0.18, r * 0.48);
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(-r * 0.2, -r * 0.95, r * 0.4, r * 0.14);
+      ctx.fillRect(-r * 0.07, -r * 1.08, r * 0.14, r * 0.4);
       break;
     }
 
     case 'sizzle': {
-      // Alev Avcısı: Sharp horned flame mask
-      drawRisoPoly(
-        ctx,
-        [
-          [-r * 0.35, -r * 0.7],
-          [0, -r * 1.4],
-          [r * 0.35, -r * 0.7],
-        ],
-        accFill,
-        '#FF3B6B',
-        2,
-      );
-      drawRisoCircle(ctx, 0, 0, r, bodyFill, '#FF3B6B', 2.6);
+      // Biberli Yavru: Puffy chef hat
+      drawKawaiiCircle(ctx, -r * 0.34, -r * 0.96, r * 0.34, '#FFFFFF', 2.2);
+      drawKawaiiCircle(ctx, r * 0.34, -r * 0.96, r * 0.34, '#FFFFFF', 2.2);
+      drawKawaiiCircle(ctx, 0, -r * 1.08, r * 0.38, '#FFFFFF', 2.2);
       break;
     }
 
     case 'glint': {
-      // Keskin Nişancı: Angular horned owl + targeting monocle
-      for (const side of [-1, 1]) {
-        drawRisoPoly(
-          ctx,
-          [
-            [side * r * 0.25, -r * 0.65],
-            [side * r * 0.95, -r * 1.2],
-            [side * r * 0.72, -r * 0.35],
-          ],
-          secFill,
-          '#00D4C8',
-          2,
-        );
-      }
-      drawRisoPoly(
+      // Korsan Yavru: Tricorn pirate bandana/hat
+      drawKawaiiPoly(
         ctx,
         [
-          [0, -r * 0.92],
-          [r * 0.98, 0],
-          [0, r],
-          [-r * 0.98, 0],
+          [-r * 1.02, -r * 0.55],
+          [0, -r * 1.25],
+          [r * 1.02, -r * 0.55],
+          [r * 0.65, -r * 0.45],
+          [-r * 0.65, -r * 0.45],
         ],
-        bodyFill,
-        '#FFD60A',
-        2.6,
+        '#1E293B',
+        2.4,
       );
+      drawCircleOutline(ctx, 0, -r * 0.84, 3.2, '#FFD166', 1.5);
       break;
     }
 
     case 'tumble': {
-      // Bombacı: Polygonal iron bomb shell + spark fuse
-      drawRisoPoly(
+      // Kestane Bombacı: Miner helmet with glowing lamp
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.2, -r * 0.8],
-          [r * 0.2, -r * 1.3],
-          [r * 0.45, -r * 0.85],
+          [-r * 0.85, -r * 0.58],
+          [-r * 0.55, -r * 1.12],
+          [r * 0.55, -r * 1.12],
+          [r * 0.85, -r * 0.58],
         ],
-        '#FFD60A',
-        '#FF3B6B',
-        1.8,
+        '#F59E0B',
+        2.4,
       );
-      drawRisoCircle(ctx, 0, 0, r * 1.04, secFill, '#FF3B6B', 2.6);
-      drawRisoCircle(ctx, 0, 0, r * 0.74, bodyFill, '', 2);
+      drawCircleOutline(ctx, 0, -r * 0.88, 4.2, '#FEF08A', 1.8);
       break;
     }
 
     case 'nimbus': {
-      // Fırtına Büyücüsü: Layered graphic cloud + lightning crown
-      drawRisoCircle(ctx, -r * 0.48, -r * 0.56, r * 0.44, '#FFFFFF', '#00D4C8', 2);
-      drawRisoCircle(ctx, r * 0.48, -r * 0.56, r * 0.44, '#FFFFFF', '#00D4C8', 2);
-      drawRisoCircle(ctx, 0, -r * 0.76, r * 0.5, '#FFFFFF', '#FFD60A', 2);
-      drawRisoCircle(ctx, 0, r * 0.08, r * 0.92, bodyFill, '#FF3B6B', 2.6);
+      // Bulut Yavru: Fluffy cloud hat
+      drawKawaiiCircle(ctx, -r * 0.42, -r * 0.78, r * 0.36, '#FFFFFF', 2.2);
+      drawKawaiiCircle(ctx, r * 0.42, -r * 0.78, r * 0.36, '#FFFFFF', 2.2);
+      drawKawaiiCircle(ctx, 0, -r * 0.95, r * 0.42, '#FFFFFF', 2.2);
       break;
     }
 
     case 'kestrel': {
-      // Bumerangçı: Swept razor blades + golden falcon mask
-      for (const side of [-1, 1]) {
-        drawRisoPoly(
-          ctx,
-          [
-            [side * r * 0.5, -r * 0.2],
-            [side * r * 1.42, -r * 0.35],
-            [side * r * 1.1, r * 0.45],
-          ],
-          secFill,
-          '#00D4C8',
-          2,
-        );
-      }
-      drawRisoCircle(ctx, 0, 0, r, bodyFill, '#FF3B6B', 2.6);
+      // Frizbi Ustası: Backward sporty cap
+      drawKawaiiPoly(
+        ctx,
+        [
+          [-r * 0.72, -r * 0.62],
+          [0, -r * 1.14],
+          [r * 1.05, -r * 0.62],
+        ],
+        '#FF6B6B',
+        2.4,
+      );
       break;
     }
 
     case 'solara': {
-      // Güneş Büyücüsü: Jagged comic sunburst mane
-      drawComicBurst(ctx, 0, 0, 10, r + 6, r * 0.78, secFill, '#FF3B6B');
-      drawRisoCircle(ctx, 0, 0, r * 0.88, bodyFill, '#FFD60A', 2.4);
+      // Güneş Kralı Yavru: Sunflower petal crown
+      drawComicBurst(ctx, 0, -r * 0.08, 10, r + 5, r * 0.84, '#FFD166', '');
+      break;
+    }
+
+    case 'zephyra': {
+      // Şimşek Kanat: Pilot goggles on forehead
+      drawKawaiiCircle(ctx, -r * 0.34, -r * 0.76, r * 0.26, '#38BDF8', 2.2);
+      drawKawaiiCircle(ctx, r * 0.34, -r * 0.76, r * 0.26, '#38BDF8', 2.2);
       break;
     }
 
     case 'phantom': {
-      // Suikastçı: Angular ninja cowl + crimson scarf tail
-      drawRisoPoly(
-        ctx,
-        [
-          [-r * 0.3, -r * 0.3],
-          [-r * 1.35, -r * 0.6],
-          [-r * 1.05, r * 0.15],
-        ],
-        accFill,
-        '#00D4C8',
-        2,
-      );
-      drawRisoPoly(
-        ctx,
-        [
-          [0, -r * 1.05],
-          [r * 0.95, -r * 0.25],
-          [r * 0.72, r * 0.9],
-          [-r * 0.72, r * 0.9],
-          [-r * 0.95, -r * 0.25],
-        ],
-        bodyFill,
-        '#FF3B6B',
-        2.6,
-      );
-      break;
-    }
-
-    case 'wraith': {
-      // Hayalet: Tapered spectral cloak + jagged wisps
-      drawRisoPoly(
-        ctx,
-        [
-          [0, -r * 1.2],
-          [r * 0.95, r * 0.2],
-          [r * 0.5, r * 1.0],
-          [0, r * 0.72],
-          [-r * 0.5, r * 1.0],
-          [-r * 0.95, r * 0.2],
-        ],
-        bodyFill,
-        '#00D4C8',
-        2.6,
-      );
+      // Ninja Yavru: Headband with trailing tails
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(-r * 0.86, -r * 0.72, r * 1.72, r * 0.24);
+      ctx.strokeStyle = INK_COLOR;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-r * 0.86, -r * 0.72, r * 1.72, r * 0.24);
       break;
     }
 
     case 'nightblade': {
-      // Gölge Avcısı: Horned shadow-archer hood
+      // Gece Baykuşu: Cute owl ear tufts
       for (const side of [-1, 1]) {
-        drawRisoPoly(
+        drawKawaiiPoly(
           ctx,
           [
-            [side * r * 0.2, -r * 0.6],
-            [side * r * 0.95, -r * 1.28],
-            [side * r * 0.75, -r * 0.3],
+            [side * r * 0.22, -r * 0.72],
+            [side * r * 0.88, -r * 1.25],
+            [side * r * 0.68, -r * 0.42],
           ],
-          accFill,
-          '#FF3B6B',
-          2,
+          secFill,
+          2.2,
         );
       }
-      drawRisoCircle(ctx, 0, 0, r * 0.95, bodyFill, '#00D4C8', 2.6);
       break;
     }
 
     case 'puppeteer': {
-      // Kukla Ustası: Theatrical mask + wooden control cross on top
-      drawRisoCircle(ctx, 0, 0, r * 0.95, bodyFill, '#FFD60A', 2.6);
+      // Oyuncakçı Yavru: Cute wind-up key on top!
       ctx.strokeStyle = INK_COLOR;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(0, -r * 0.95);
-      ctx.lineTo(0, -r * 1.38);
-      ctx.moveTo(-r * 0.55, -r * 1.22);
-      ctx.lineTo(r * 0.55, -r * 1.22);
+      ctx.moveTo(0, -r * 0.92);
+      ctx.lineTo(0, -r * 1.3);
       ctx.stroke();
+      drawCircleOutline(ctx, -4.5, -r * 1.35, 4.5, '#FFD166', 2);
+      drawCircleOutline(ctx, 4.5, -r * 1.35, 4.5, '#FFD166', 2);
       break;
     }
 
     case 'beekeeper': {
-      // Arı Kovanı: Hexagonal golden hive hood
-      drawRisoPoly(
+      // Arıcı Yavru: Round straw beekeeper hat
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.55, -r * 0.95],
-          [r * 0.55, -r * 0.95],
-          [r * 1.05, 0],
-          [r * 0.55, r * 0.95],
-          [-r * 0.55, r * 0.95],
-          [-r * 1.05, 0],
+          [-r * 1.08, -r * 0.56],
+          [r * 1.08, -r * 0.56],
+          [r * 0.65, -r * 1.06],
+          [-r * 0.65, -r * 1.06],
         ],
-        bodyFill,
-        '#141124',
-        2.6,
+        '#FDE68A',
+        2.4,
       );
-      ctx.fillStyle = INK_COLOR;
-      ctx.fillRect(-r * 0.7, -r * 0.48, r * 1.4, r * 0.16);
       break;
     }
 
     case 'engineer': {
-      // Golem Mühendisi: Riveted brass-cobalt helmet + antenna
-      drawRisoPoly(
+      // Mühendis Yavru: Yellow construction hard hat
+      drawKawaiiPoly(
         ctx,
         [
-          [-r * 0.85, -r * 0.75],
-          [r * 0.85, -r * 0.75],
-          [r, r * 0.85],
-          [-r, r * 0.85],
+          [-r * 0.96, -r * 0.58],
+          [r * 0.96, -r * 0.58],
+          [r * 0.68, -r * 1.1],
+          [-r * 0.68, -r * 1.1],
         ],
-        bodyFill,
-        '#FFD60A',
-        2.6,
+        '#FBBF24',
+        2.4,
       );
-      drawCircleOutline(ctx, 0, -r * 1.05, 4, accFill, 2);
       break;
     }
 
-    case 'zephyra':
-    default: {
-      // Yıldırım Şövalyesi: Dragon horns + swept wings
-      for (const side of [-1, 1]) {
-        drawRisoPoly(
-          ctx,
-          [
-            [side * r * 0.25, -r * 0.7],
-            [side * r * 0.85, -r * 1.35],
-            [side * r * 0.68, -r * 0.45],
-          ],
-          accFill,
-          '#FF3B6B',
-          2,
-        );
-      }
-      drawRisoCircle(ctx, 0, 0, r, bodyFill, '#00D4C8', 2.6);
+    default:
       break;
-    }
   }
 
-  // Sharp Comic Eyes / Visor tracking facing angle
-  const lookX = Math.cos(opts.angle) * (r * 0.22);
-  const lookY = Math.sin(opts.angle) * (r * 0.16);
-  const eyeSpread = r * 0.33;
-  const eyeR = Math.max(2.6, r * 0.22);
-
-  for (const side of [-1, 1]) {
-    const ex = lookX + side * eyeSpread;
-    const ey = lookY - r * 0.02;
-    drawCircleOutline(ctx, ex, ey, eyeR, '#FFFFFF', 1.6);
-
-    const px = ex + Math.cos(opts.angle) * 1.2;
-    const py = ey + Math.sin(opts.angle) * 1.2;
-    ctx.beginPath();
-    ctx.arc(px, py, eyeR * 0.54, 0, Math.PI * 2);
-    ctx.fillStyle = INK_COLOR;
-    ctx.fill();
-
-    // Sharp cyan targeting monocle for Keskin Nişancı
-    if (def.id === 'glint' && side === 1) {
-      ctx.beginPath();
-      ctx.arc(ex, ey, eyeR + 2.4, 0, Math.PI * 2);
-      ctx.strokeStyle = '#00D4C8';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
+  // 7. Leader Duckling Golden Crown + Mother Feather Tuft
+  if (opts.isHead && !opts.flash) {
+    drawKawaiiPoly(
+      ctx,
+      [
+        [-r * 0.44, -r * 1.02],
+        [-r * 0.48, -r * 1.44],
+        [-r * 0.16, -r * 1.2],
+        [0, -r * 1.52],
+        [r * 0.16, -r * 1.2],
+        [r * 0.48, -r * 1.44],
+        [r * 0.44, -r * 1.02],
+      ],
+      '#FFD166',
+      2.2,
+    );
   }
 
-  // Vanguard Golden Shield
+  // Vanguard Shield bubble
   if (opts.hasShield) {
     ctx.beginPath();
     ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
-    ctx.strokeStyle = '#00D4C8';
+    ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(0, 212, 200, 0.16)';
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
     ctx.fill();
   }
 
-  // Tier 2 / Tier 3 comic star badge
+  // Tier 2 / Tier 3 star badge
   if (tier === 2) {
-    drawComicBurst(ctx, 0, -r - 7, 4, 7.5, 3, '#E2E8F0', '#00D4C8');
+    drawComicBurst(ctx, r * 0.72, -r * 0.72, 4, 7, 3, '#E2E8F0', '');
   } else if (tier === 3) {
-    drawComicBurst(ctx, 0, -r - 8, 5, 9.2, 4, '#FFD60A', '#FF3B6B');
+    drawComicBurst(ctx, r * 0.74, -r * 0.74, 5, 8.8, 3.8, '#FFD166', '');
   }
 
-  // Distinct held weapon / gear oriented along facing angle
+  // 8. Cute held weapon / prop oriented along facing angle
   if (opts.showWeapon) {
-    const recoil = atk > 0 ? Math.sin(atk * 18) * 6 : 0;
+    const recoil = atk > 0 ? Math.sin(atk * 18) * 5 : 0;
     ctx.save();
     ctx.rotate(opts.angle);
-    ctx.translate(r * 0.85 + recoil, r * 0.48);
+    ctx.translate(r * 0.85 + recoil, r * 0.46);
 
     if (def.id === 'bramble' || def.id === 'zephyra') {
-      // Broad comic blade / storm lance
-      drawRisoPoly(
+      drawKawaiiPoly(
         ctx,
         [
           [-3, -2.5],
-          [14, 0],
+          [13, 0],
           [-3, 2.5],
         ],
-        def.id === 'zephyra' ? '#00D4C8' : '#FFF8EC',
-        '#FFD60A',
+        def.id === 'zephyra' ? '#38BDF8' : '#FFFBEB',
         2,
       );
-    } else if (def.id === 'pip') {
-      // Drawn curved bow
+    } else if (def.id === 'pip' || def.id === 'nightblade') {
       ctx.beginPath();
-      ctx.arc(-2, 0, 10, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.arc(-2, 0, 9, -Math.PI * 0.42, Math.PI * 0.42);
       ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3.2;
       ctx.stroke();
-      ctx.strokeStyle = '#FFD60A';
+      ctx.strokeStyle = '#FFD166';
       ctx.lineWidth = 1.6;
       ctx.stroke();
     } else if (def.id === 'ember' || def.id === 'clover' || def.id === 'nimbus' || def.id === 'solara') {
-      // Wizard / Cleric / Solar Staff
       ctx.beginPath();
-      ctx.moveTo(-6, 3);
-      ctx.lineTo(12, -3);
+      ctx.moveTo(-5, 3);
+      ctx.lineTo(11, -3);
       ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3.2;
       ctx.stroke();
-      drawCircleOutline(ctx, 13, -3.5, 4.5, accFill, 1.8);
+      drawCircleOutline(ctx, 12, -3.5, 4.2, accFill, 1.8);
     } else if (def.id === 'pebble') {
-      // Ice tower shield
-      drawRisoPoly(
+      drawKawaiiPoly(
         ctx,
         [
-          [-2, -8],
-          [6, -6],
-          [6, 6],
-          [-2, 8],
+          [-2, -7],
+          [5, -5],
+          [5, 5],
+          [-2, 7],
         ],
-        '#00D4C8',
-        '#FFF8EC',
+        '#7DD3FC',
         2,
       );
-    } else if (def.id === 'sizzle' || def.id === 'glint') {
-      // Flame blaster / sniper lance
-      drawRisoPoly(
-        ctx,
-        [
-          [-4, -3],
-          [15, -1.5],
-          [15, 1.5],
-          [-4, 3],
-        ],
-        def.id === 'glint' ? '#A0C4FF' : '#FF7B54',
-        '#FFD60A',
-        1.8,
-      );
-    } else if (def.id === 'tumble') {
-      drawCircleOutline(ctx, 4, 0, 5, '#141124', 1.5);
-      drawCircleOutline(ctx, 7, -4, 2.5, '#FFD60A', 1);
     } else if (def.id === 'kestrel') {
-      drawComicBurst(ctx, 5, 0, 4, 7, 3, '#FFD60A', '#FF3B6B');
-    } else if (def.id === 'phantom') {
-      drawRisoPoly(
-        ctx,
-        [
-          [-2, -2],
-          [13, -1],
-          [-2, 2],
-        ],
-        '#FF3B6B',
-        '#00D4C8',
-        1.8,
-      );
-    } else if (def.id === 'wraith') {
-      ctx.beginPath();
-      ctx.moveTo(-4, 4);
-      ctx.lineTo(10, -4);
-      ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(10, -1, 7, -Math.PI * 0.5, Math.PI * 0.3);
-      ctx.strokeStyle = '#00D4C8';
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-    } else if (def.id === 'nightblade') {
-      ctx.beginPath();
-      ctx.arc(-2, 0, 10, -Math.PI * 0.44, Math.PI * 0.44);
-      ctx.strokeStyle = '#FFD60A';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    } else if (def.id === 'puppeteer' || def.id === 'beekeeper') {
-      drawCircleOutline(ctx, 6, 0, 4.5, accFill, 1.8);
-    } else if (def.id === 'engineer') {
-      drawRisoPoly(
-        ctx,
-        [
-          [-3, -3],
-          [13, -3],
-          [13, 3],
-          [-3, 3],
-        ],
-        '#00D4C8',
-        '#FFD60A',
-        1.8,
-      );
+      drawComicBurst(ctx, 5, 0, 4, 6.5, 3, '#FFD166', '');
+    } else {
+      drawCircleOutline(ctx, 4, 0, 4.2, accFill, 1.8);
     }
     ctx.restore();
   }

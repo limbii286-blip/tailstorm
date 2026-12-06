@@ -194,9 +194,9 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="title-overlay">
         <div class="title-header">
-          <div class="title-badge">RUHLAR GEÇİDİ • FENER EJDERHASI ROGUELIKE</div>
-          <h1 class="title-logo">TAILSTORM</h1>
-          <p class="title-sub">Gece tapınağında parlayan fener ejderhanı yönet, ruhları birleştir ve yokai sürülerini dağıt.</p>
+          <div class="title-badge">ÖRDEK KERVANI • KAWAİİ ROGUELIKE</div>
+          <h1 class="title-logo">DUCKSTORM</h1>
+          <p class="title-sub">Ördek yavrularını sıraya diz, kostümleri birleştir ve göleti yaramazlardan koru.</p>
           <div class="hud-group" style="margin-top:4px;">
             <span class="pill">${svgIcon('trophy', 14)} En İyi Dalga: ${p.bestWave}</span>
             <span class="pill pill-gold">${svgIcon('star', 14)} En İyi Skor: ${p.bestScore}</span>
@@ -207,7 +207,7 @@ export class GameHud {
           <div class="onboard-step">
             <div class="onboard-num">1</div>
             <div>
-              <div class="onboard-title">Ejderhayı Yönet & Sıyrıl</div>
+              <div class="onboard-title">Kafileyi Yönet & Sıyrıl</div>
               <div class="onboard-desc"><strong>A/D</strong> veya fareyle dön. <strong>Boşluk</strong> ile mermiden sıyrıl (+2 Altın!).</div>
             </div>
           </div>
@@ -215,7 +215,7 @@ export class GameHud {
             <div class="onboard-num">2</div>
             <div>
               <div class="onboard-title">3'lü Birleştir & Sırala</div>
-              <div class="onboard-desc">Aynı 3 ruh otomatik <strong>2★</strong> olur. Baş hasarı emer, kuyruk hızlı vurur.</div>
+              <div class="onboard-desc">Aynı 3 yavru otomatik <strong>2★</strong> olur. Baş hasarı emer, kuyruk hızlı vurur.</div>
             </div>
           </div>
           <div class="onboard-step">
@@ -268,10 +268,10 @@ export class GameHud {
               : ''
           }
           <button class="btn btn-go" id="btn-play" style="font-size:17px; padding:11px 34px;">
-            ${svgIcon('play', 17)} ${savedRun ? 'YENİ GEÇİT' : 'GEÇİDE GİR'}
+            ${svgIcon('play', 17)} ${savedRun ? 'YENİ GÖLET' : 'GÖLETE GİR'}
           </button>
           <button class="btn" id="btn-codex">
-            ${svgIcon('book', 15)} Ansiklopedi (${p.achievements.length}/${ACHIEVEMENTS.length})
+            ${svgIcon('book', 15)} Ördek Yavruları (${p.achievements.length}/${ACHIEVEMENTS.length})
           </button>
         </div>
       </div>
@@ -603,7 +603,7 @@ export class GameHud {
                   </div>`;
                 })
                 .join('')}
-              ${Array.from({ length: emptySlots }, () => `<div class="snkrx-party-empty">+ Boş Ejderha Halkası</div>`).join('')}
+              ${Array.from({ length: emptySlots }, () => `<div class="snkrx-party-empty">+ Boş Yavru Yuvası</div>`).join('')}
             </div>
 
             <div class="snkrx-go-wrap">
@@ -753,9 +753,9 @@ export class GameHud {
       <div class="modal-backdrop">
         <div class="modal-card">
           <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#ffd166;">
-            ${svgIcon('crossroads', 24)} Tapınak Kavşağı — Yolunu Seç
+            ${svgIcon('crossroads', 24)} Gölet Kavşağı — Yolunu Seç
           </h2>
-          <p style="margin:0; color:#a6a3b8; font-size:13px;">Sonraki dalga öncesinde ejderhan için bir lütuf seç.</p>
+          <p style="margin:0; color:#cbe4d8; font-size:13px;">Sonraki dalga öncesinde ördek kafilen için bir lütuf seç.</p>
           <div class="draft-grid">
             ${s.crossroadsOptions
               .map(
@@ -785,7 +785,7 @@ export class GameHud {
       <div class="modal-backdrop">
         <div class="modal-card">
           <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#ffd166;">
-            ${svgIcon('treasure', 24)} Tapınak Yadigarı — 1 Tane Seç
+            ${svgIcon('treasure', 24)} Gölet Yadigarı — 1 Tane Seç
           </h2>
           <p style="margin:0; color:#a6a3b8; font-size:13px;">Seçtiğin yadigar koşu boyunca kalıcı olarak aktif kalır.</p>
           <div class="draft-grid">
@@ -859,7 +859,7 @@ export class GameHud {
         <div class="modal-card">
           <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:28px; color:${victory ? '#ffd166' : '#ff4d5a'}; display:flex; align-items:center; gap:8px;">
             ${victory ? svgIcon('crown', 26) : svgIcon('skull', 26)}
-            ${victory ? 'ZAFER! Ruhlar Geçidi Kurtarıldı!' : `${s.wave}. Dalgada Söndün`}
+            ${victory ? 'ZAFER! Gölet Kurtarıldı!' : `${s.wave}. Dalgada Yoruldun`}
           </h2>
           <div class="pill pill-gold">${DIFF_LABELS[s.difficulty - 1]}</div>
           <div class="stats-grid">
@@ -869,7 +869,7 @@ export class GameHud {
             <div class="stat-box"><div class="stat-val">${s.stats.mergesCompleted}</div><div class="stat-lbl">BİRLEŞME</div></div>
           </div>
           <div class="dmg-breakdown">
-            <div style="font-weight:700; font-size:11.5px; color:#a6a3b8; text-align:left; margin-bottom:2px;">EJDERHA HASAR DAĞILIMI</div>
+            <div style="font-weight:700; font-size:11.5px; color:#cbe4d8; text-align:left; margin-bottom:2px;">KAFİLE HASAR DAĞILIMI</div>
             ${sorted
               .slice(0, 5)
               .map((h) => {
@@ -955,12 +955,12 @@ export class GameHud {
         <div class="modal-card codex-modal">
           <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
             <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:20px; display:flex; align-items:center; gap:8px;">
-              ${svgIcon('book', 20)} Ansiklopedi &amp; Başarımlar
+              ${svgIcon('book', 20)} Ördek Yavruları &amp; Başarımlar
             </h2>
             <button class="btn btn-sm btn-coral" id="btn-codex-close">KAPAT</button>
           </div>
           <div class="codex-tabs">
-            <button class="btn btn-sm ${tab === 'heroes' ? 'btn-primary' : ''}" data-ctab="heroes">Ruhlar (${HEROES.length})</button>
+            <button class="btn btn-sm ${tab === 'heroes' ? 'btn-primary' : ''}" data-ctab="heroes">Yavrular (${HEROES.length})</button>
             <button class="btn btn-sm ${tab === 'relics' ? 'btn-primary' : ''}" data-ctab="relics">Yadigarlar (${RELICS.length})</button>
             <button class="btn btn-sm ${tab === 'achievements' ? 'btn-primary' : ''}" data-ctab="achievements">Başarımlar (${p.achievements.length}/${ACHIEVEMENTS.length})</button>
           </div>

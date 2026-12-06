@@ -106,30 +106,18 @@ export function drawCircleOutline(
 }
 
 /**
- * Draws a Risograph circle with off-register neon print shadow, Ben-Day halftone shading,
- * and crisp midnight-indigo ink outline.
+ * Draws a plump Kawaii flat-vector circle with soft bottom crescent shade,
+ * crisp white pill highlight, and thick rounded outline.
  */
-export function drawRisoCircle(
+export function drawKawaiiCircle(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   r: number,
   fill: string,
-  offsetColor = '#00D4C8',
-  lineWidth = 2.6,
+  lineWidth = 2.8,
   stroke = INK_COLOR,
 ): void {
-  // Off-register riso misprint shadow
-  if (offsetColor) {
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.arc(x + 2.4, y + 2.0, r, 0, Math.PI * 2);
-    ctx.fillStyle = offsetColor;
-    ctx.fill();
-    ctx.restore();
-  }
-
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -137,19 +125,22 @@ export function drawRisoCircle(
   ctx.fill();
   ctx.clip();
 
-  // Halftone Ben-Day dot shadow on bottom-right
-  const ht = getHalftonePattern(ctx, 'rgba(20, 17, 36, 0.22)', 6, 1.35);
-  if (ht) {
-    ctx.fillStyle = ht;
-    ctx.beginPath();
-    ctx.arc(x + r * 0.36, y + r * 0.42, r * 0.92, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Crisp comic paper highlight slice
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  // Soft warm shadow crescent on bottom-right
+  ctx.fillStyle = 'rgba(43, 36, 64, 0.11)';
   ctx.beginPath();
-  ctx.ellipse(x - r * 0.34, y - r * 0.36, r * 0.32, r * 0.14, -0.6, 0, Math.PI * 2);
+  ctx.arc(x + r * 0.22, y + r * 0.28, r * 0.96, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Re-fill upper-left body so crescent remains clean
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x - r * 0.1, y - r * 0.14, r * 0.92, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glossy kawaii pill highlight
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.34, y - r * 0.36, r * 0.28, r * 0.13, -0.55, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -157,63 +148,69 @@ export function drawRisoCircle(
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.strokeStyle = stroke;
     ctx.stroke();
   }
 }
 
 /**
- * Draws an angular polygon with Risograph off-register print shadow, halftone shading,
- * and crisp ink outline.
+ * Draws a clean Kawaii flat-vector polygon with rounded joins and soft highlight.
+ */
+export function drawKawaiiPoly(
+  ctx: CanvasRenderingContext2D,
+  points: readonly [number, number][],
+  fill: string,
+  lineWidth = 2.6,
+  stroke = INK_COLOR,
+): void {
+  if (points.length < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (lineWidth > 0) {
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Compatibility wrapper: renders circles in clean Kawaii flat-vector style.
+ */
+export function drawRisoCircle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  _offsetColor = '',
+  lineWidth = 2.6,
+  stroke = INK_COLOR,
+): void {
+  drawKawaiiCircle(ctx, x, y, r, fill, lineWidth, stroke);
+}
+
+/**
+ * Compatibility wrapper: renders polygons in clean Kawaii flat-vector style.
  */
 export function drawRisoPoly(
   ctx: CanvasRenderingContext2D,
   points: readonly [number, number][],
   fill: string,
-  offsetColor = '#00D4C8',
+  _offsetColor = '',
   lineWidth = 2.5,
   stroke = INK_COLOR,
 ): void {
-  if (points.length < 3) return;
-
-  const trace = (ox: number, oy: number) => {
-    ctx.beginPath();
-    ctx.moveTo(points[0][0] + ox, points[0][1] + oy);
-    for (let i = 1; i < points.length; i++) {
-      ctx.lineTo(points[i][0] + ox, points[i][1] + oy);
-    }
-    ctx.closePath();
-  };
-
-  if (offsetColor) {
-    ctx.save();
-    ctx.globalAlpha = 0.72;
-    trace(2.5, 2.0);
-    ctx.fillStyle = offsetColor;
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.save();
-  trace(0, 0);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.clip();
-
-  const ht = getHalftonePattern(ctx, 'rgba(20, 17, 36, 0.2)', 6, 1.3);
-  if (ht) {
-    ctx.fillStyle = ht;
-    ctx.fillRect(-120, 2, 240, 120);
-  }
-  ctx.restore();
-
-  if (lineWidth > 0) {
-    trace(0, 0);
-    ctx.lineWidth = lineWidth;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-  }
+  drawKawaiiPoly(ctx, points, fill, lineWidth, stroke);
 }
 
 export function drawCelCircle(
