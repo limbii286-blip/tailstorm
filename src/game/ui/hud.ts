@@ -468,8 +468,6 @@ export class GameHud {
     const sortedSynergies = [...synergies].sort((a, b) => b.tier - a.tier || b.count - a.count);
     const maxCap = getMaxSquadSize(s);
     const baseInterest = computeBaseInterest(s.gold);
-    const piggyInterest = s.relics.includes('golden_piggy') ? Math.min(5, Math.floor(s.gold / 5)) : 0;
-    const totalInterest = baseInterest + piggyInterest;
     const lvlCost = getShopLevelUpCost(s.shopLevel);
     const emptySlots = Math.max(0, maxCap - s.squad.length);
     const showMergeToast = s.mergeToast && Date.now() - s.mergeToast.ts < 2200;
@@ -486,7 +484,7 @@ export class GameHud {
             <div class="snkrx-col-head">
               <div class="hud-group">
                 <span class="snkrx-label">${svgIcon('camp', 16)} DÜKKAN</span>
-                <span class="pill pill-gold" data-inspect="<strong>Altın & Faiz:</strong> Biriktirdiğin her 5 Altın için dalga sonunda +1 ekstra altın kazanırsın (en fazla +3).">${svgIcon('coin', 13)} ${s.gold}${totalInterest > 0 ? ` (+${totalInterest})` : ''}</span>
+                <span class="pill pill-gold" data-inspect="<strong>Altın & Faiz:</strong> Biriktirdiğin her 10 Altın için dalga sonunda +1 faiz kazanırsın (20g→+2 ... 50g→+5 maks).">${svgIcon('coin', 13)} ${s.gold}${baseInterest > 0 ? ` (+${baseInterest} Faiz)` : ''}</span>
               </div>
               <div class="hud-group">
                 <button class="btn btn-sm btn-jade" id="btn-reroll" ${s.freeRerolls > 0 || s.gold >= s.rerollCost ? '' : 'disabled'} data-inspect="<strong>Yenile:</strong> Kilitli olmayan dükkan kartlarını değiştirir.">

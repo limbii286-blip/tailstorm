@@ -546,9 +546,9 @@ function handleEnemyDeath(
   }
 
   // Pickups
-  const bonusGold = enemy.isElite ? 2 : 0;
-  const goldBonusChance = state.combo >= 10 ? 0.15 : 0;
-  const coinCount = enemy.isBoss ? 8 : bonusGold + (Math.random() < def.goldChance + goldBonusChance ? 1 : 0);
+  const bonusGold = enemy.isElite ? 1 : 0;
+  const goldBonusChance = state.combo >= 10 ? 0.08 : 0;
+  const coinCount = enemy.isBoss ? 5 : bonusGold + (Math.random() < def.goldChance + goldBonusChance ? 1 : 0);
   for (let i = 0; i < coinCount; i++) {
     state.pickups.push({
       uid: state.nextUid++,
@@ -2941,13 +2941,16 @@ export function updateEncircleWhirlpool(
       applyChill: true,
       callbacks,
     });
+  }
+
+  if (captured.length >= 2) {
     state.pickups.push({
       uid: state.nextUid++,
       kind: 'gold',
-      x: e.x,
-      y: e.y,
-      vx: randRange(-40, 40),
-      vy: randRange(-40, 40),
+      x: loop.cx,
+      y: loop.cy,
+      vx: randRange(-30, 30),
+      vy: randRange(-30, 30),
       value: 1,
       life: 12,
       bobPhase: Math.random() * Math.PI * 2,
@@ -2962,7 +2965,7 @@ export function updateEncircleWhirlpool(
       y: loop.cy,
       vx: 0,
       vy: -25,
-      value: 2,
+      value: 1,
       life: 12,
       bobPhase: 0,
     });

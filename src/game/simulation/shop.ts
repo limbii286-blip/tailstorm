@@ -84,10 +84,10 @@ export function createHeroInstance(
 }
 
 export function getShopLevelUpCost(level: number): number {
-  if (level <= 1) return 4;
-  if (level === 2) return 6;
-  if (level === 3) return 8;
-  if (level === 4) return 10;
+  if (level <= 1) return 6;
+  if (level === 2) return 9;
+  if (level === 3) return 12;
+  if (level === 4) return 16;
   return 0;
 }
 
@@ -305,16 +305,14 @@ export function rerollShop(state: RunState): boolean {
 }
 
 export function computeBaseInterest(gold: number): number {
-  return Math.min(3, Math.floor(gold / 5));
+  return Math.min(5, Math.floor(Math.max(0, gold) / 10));
 }
 
 export function computeWaveRewardGold(state: RunState): number {
-  const base = 4 + Math.floor(state.wave / 2);
+  const base = 3 + Math.floor(state.wave / 4);
   const baseInterest = computeBaseInterest(state.gold);
   const clover = state.relics.includes('lucky_clover') ? 2 : 0;
-  const piggy = state.relics.includes('golden_piggy')
-    ? Math.min(5, Math.floor(state.gold / 5))
-    : 0;
+  const piggy = state.relics.includes('golden_piggy') ? 2 : 0;
   return base + baseInterest + clover + piggy;
 }
 

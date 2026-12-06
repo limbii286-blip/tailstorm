@@ -333,6 +333,7 @@ export class GameEngine {
     }
 
     if (this.state.phase !== 'wave' && this.state.phase !== 'wave_clear') {
+      this.state.cameraShake = 0;
       return;
     }
 
@@ -543,8 +544,8 @@ export class GameEngine {
     // Grant boss bonus gold directly instead of interrupting with modal drafts
     const waveDef = getWaveDef(this.state.wave);
     if (waveDef.isBossWave) {
-      this.state.gold += 6;
-      this.state.stats.goldEarned += 6;
+      this.state.gold += 4;
+      this.state.stats.goldEarned += 4;
     }
 
     this.openShop();
@@ -709,6 +710,8 @@ export class GameEngine {
 
   public triggerGameOver(): void {
     this.state.phase = 'gameover';
+    this.state.cameraShake = 0;
+    this.state.hitstopTimer = 0;
     this.clearSavedRun();
     if (this.state.wave > this.persistent.bestWave) {
       this.persistent.bestWave = this.state.wave;

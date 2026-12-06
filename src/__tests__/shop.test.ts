@@ -93,15 +93,21 @@ describe('Shop, Merging & Synergies', () => {
     expect(syns.find((s) => s.id === 'gale')?.tier).toBe(4);
   });
 
-  it('caps Golden Piggy interest at +5 gold and base interest at +3 gold', () => {
+  it('computes interest at +1 per 10 gold capped at +5 (50g+) and adds +2 for Golden Piggy', () => {
     const state = createInitialRunState('meadow_scouts');
     state.wave = 4;
-    state.gold = 100;
-    expect(computeBaseInterest(state.gold)).toBe(3);
+    expect(computeBaseInterest(9)).toBe(0);
+    expect(computeBaseInterest(10)).toBe(1);
+    expect(computeBaseInterest(20)).toBe(2);
+    expect(computeBaseInterest(50)).toBe(5);
+    expect(computeBaseInterest(60)).toBe(5);
+    expect(computeBaseInterest(100)).toBe(5);
+
+    state.gold = 50;
     const withoutPiggy = computeWaveRewardGold(state);
     state.relics.push('golden_piggy');
     const withPiggy = computeWaveRewardGold(state);
-    expect(withPiggy - withoutPiggy).toBe(5);
+    expect(withPiggy - withoutPiggy).toBe(2);
   });
 
   it('allows healing the squad once per shop for 3 gold', () => {
@@ -126,7 +132,7 @@ describe('Shop, Merging & Synergies', () => {
 
     expect(upgradeShopLevel(state)).toBe(true);
     expect(state.shopLevel).toBe(2);
-    expect(state.gold).toBe(46);
+    expect(state.gold).toBe(44);
     expect(getRarityOddsForShopLevel(2)[5]).toBeGreaterThan(0);
 
     state.shopLevel = 5;

@@ -22,7 +22,7 @@ export function renderGame(
   ctx.save();
 
   // Screen shake
-  if (state.cameraShake > 0.2) {
+  if (state.cameraShake > 0.2 && (state.phase === 'wave' || state.phase === 'wave_clear')) {
     const sx = (Math.random() - 0.5) * state.cameraShake * 1.4;
     const sy = (Math.random() - 0.5) * state.cameraShake * 1.4;
     ctx.translate(sx, sy);
