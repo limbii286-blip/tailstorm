@@ -34,6 +34,17 @@ export interface HudCallbacks {
 
 const DIFF_LABELS = ['Normal', 'Zor', 'Fırtına III', 'Fırtına IV', 'Fırtına V'];
 
+const SYN_SHORT_HINT: Record<string, string> = {
+  vanguard: '+Can & Kalkan',
+  ranger: '+Hız & Delme',
+  arcane: '+Alan & Yankı',
+  blaze: 'Yakma & Patlama',
+  frost: 'Yavaşlatma & Buz',
+  gale: '+Hız & Rüzgar',
+  shadow: '+Kritik & Zırh Kır',
+  summoner: '+Minyon & Taret',
+};
+
 const HERO_SHORT_ROLE: Record<string, string> = {
   bramble: 'Yakın • 360° Dönüş',
   pip: 'Okçu • Çift Ok',
@@ -160,12 +171,22 @@ export class GameHud {
   private renderHeroPortrait(canvas: HTMLCanvasElement, defId: string, tier: 1 | 2 | 3 = 1): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const cssW = Number(canvas.getAttribute('width')) || 48;
+    const cssH = Number(canvas.getAttribute('height')) || 48;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+      canvas.width = cssW * dpr;
+      canvas.height = cssH * dpr;
+      canvas.style.width = `${cssW}px`;
+      canvas.style.height = `${cssH}px`;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
     drawHero(ctx, defId, {
-      x: canvas.width / 2,
-      y: canvas.height / 2 + 5,
+      x: cssW / 2,
+      y: cssH * 0.58,
       angle: 0,
-      radius: canvas.width * 0.24,
+      radius: cssW * 0.3,
       tier,
       showShadow: false,
     });
@@ -203,7 +224,7 @@ export class GameHud {
       }
     }
 
-    return `<span>Detay görmek için herhangi bir kartın, sinerjinin veya yadigarın üzerine gel • <strong>BAŞ</strong> -%20 hasar alır, <strong>KUYRUK</strong> +%20 hızlı vurur.</span><span style="color:#5c5470;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
+    return `<span>Detay görmek için herhangi bir kartın, sinerjinin veya eşyanın üzerine gel • <strong>BAŞ</strong> -%20 hasar alır, <strong>KUYRUK</strong> +%20 hızlı vurur.</span><span style="color:#5c5470;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
   }
 
   private renderTitle(): void {
@@ -217,9 +238,7 @@ export class GameHud {
       <div class="title-overlay">
         <div class="title-hero-card">
           <div class="title-header">
-            <div class="title-badge">ÖRDEK KERVANI • KAWAİİ ROGUELIKE</div>
             <h1 class="title-logo">DUCKSTORM</h1>
-            <p class="title-sub">Yavrularını topla, göleti yaramazlardan koru!</p>
           </div>
 
           <button type="button" class="title-setup-chip" id="btn-toggle-setup">
@@ -504,7 +523,7 @@ export class GameHud {
                         ${svgIcon(slot.locked ? 'lock' : 'unlock', 12)}
                       </button>
                     </div>
-                    <canvas width="52" height="52" data-hero="${def.id}"></canvas>
+                    <canvas width="64" height="64" data-hero="${def.id}"></canvas>
                     <div class="snkrx-hero-name">${def.name}</div>
                     <div class="snkrx-hero-role">${shortRole}</div>
                     <div class="snkrx-card-traits">
@@ -542,12 +561,12 @@ export class GameHud {
                     return `<div class="item-market-card ${canAfford ? '' : 'disabled'}"
                       data-buy-relic="${idx}"
                       data-inspect="<strong>Eşya — ${r.name} (${r.cost}g):</strong> ${r.description}">
-                      <div class="item-market-top">
-                        <span class="cost-chip c5">${r.cost}g</span>
+                      <div class="item-market-art">${relicIcon(r.id, 46)}</div>
+                      <div class="item-market-body">
+                        <div class="item-market-name">${r.name}</div>
+                        <div class="item-market-desc">${r.description}</div>
                       </div>
-                      <div class="item-market-ico">${relicIcon(r.id, 38)}</div>
-                      <div class="item-market-name">${r.name}</div>
-                      <div class="item-market-desc">${r.description}</div>
+                      <div class="item-buy-pill">${svgIcon('coin', 12)} AL • ${r.cost}g</div>
                     </div>`;
                   })
                   .join('')}
@@ -581,8 +600,11 @@ export class GameHud {
                   const inspectHtml = `<strong>${def.name} Sinerjisi (${syn.count}):</strong> <strong>2'li:</strong> ${def.bonus2} &nbsp;•&nbsp; <strong>4'lü:</strong> ${def.bonus4}`;
                   return `<div class="snkrx-syn-row ${cls}" data-syn-id="${syn.id}" data-inspect="${inspectHtml.replace(/"/g, '&quot;')}">
                     <div class="snkrx-syn-left">
-                      ${traitIcon(syn.id, 15)}
-                      <span>${def.name}</span>
+                      ${traitIcon(syn.id, 18)}
+                      <div class="snkrx-syn-text">
+                        <span>${def.name}</span>
+                        <span class="snkrx-syn-hint">${SYN_SHORT_HINT[syn.id] ?? ''}</span>
+                      </div>
                     </div>
                     <div class="syn-pips">
                       ${[1, 2, 3, 4]
@@ -617,7 +639,7 @@ export class GameHud {
                   const inspectHtml = `<strong>${def.name} ${h.tier}★</strong> (${h.maxHp} Can) — ${roleInspect} • ${def.abilitySummary}`;
 
                   return `<div class="snkrx-party-row ${roleCls}" data-inspect="${inspectHtml.replace(/"/g, '&quot;')}">
-                    <canvas width="34" height="34" data-hero="${h.defId}" data-tier="${h.tier}"></canvas>
+                    <div class="party-avatar"><canvas width="46" height="46" data-hero="${h.defId}" data-tier="${h.tier}"></canvas></div>
                     <div class="snkrx-party-info">
                       <div class="snkrx-party-name">
                         <span>${def.name}</span>
@@ -809,9 +831,9 @@ export class GameHud {
       <div class="modal-backdrop">
         <div class="modal-card">
           <h2 style="font-family:'Fredoka','Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#b45309;">
-            ${svgIcon('treasure', 24)} Gölet Yadigarı — 1 Tane Seç
+            ${svgIcon('treasure', 24)} Gölet Eşyası — 1 Tane Seç
           </h2>
-          <p style="margin:0; color:#5c5470; font-size:13px;">Seçtiğin yadigar koşu boyunca kalıcı olarak aktif kalır.</p>
+          <p style="margin:0; color:#5c5470; font-size:13px;">Seçtiğin eşya koşu boyunca kalıcı olarak aktif kalır.</p>
           <div class="draft-grid">
             ${s.relicDraftOptions
               .map((id) => {
@@ -941,7 +963,7 @@ export class GameHud {
         ${HEROES.map((def) => {
           const seen = p.discoveredHeroes.includes(def.id);
           return `<div class="codex-card ${seen ? '' : 'unseen'}">
-            <canvas width="44" height="44" data-hero="${def.id}"></canvas>
+            <canvas width="56" height="56" data-hero="${def.id}"></canvas>
             <div style="font-weight:700; font-size:13.5px;">${def.name} <span style="color:#b45309;">(${def.cost}g)</span></div>
             <div class="trait-pills">${def.traits.map((t) => `<span class="trait-pill">${traitIcon(t, 11)} ${SYNERGIES[t].name}</span>`).join('')}</div>
             <div style="font-size:11px; color:#5c5470; line-height:1.3;">${def.abilitySummary}</div>
@@ -985,7 +1007,7 @@ export class GameHud {
           </div>
           <div class="codex-tabs">
             <button class="btn btn-sm ${tab === 'heroes' ? 'btn-primary' : ''}" data-ctab="heroes">Yavrular (${HEROES.length})</button>
-            <button class="btn btn-sm ${tab === 'relics' ? 'btn-primary' : ''}" data-ctab="relics">Yadigarlar (${RELICS.length})</button>
+            <button class="btn btn-sm ${tab === 'relics' ? 'btn-primary' : ''}" data-ctab="relics">Eşyalar (${RELICS.length})</button>
             <button class="btn btn-sm ${tab === 'achievements' ? 'btn-primary' : ''}" data-ctab="achievements">Başarımlar (${p.achievements.length}/${ACHIEVEMENTS.length})</button>
           </div>
           <div class="codex-scroll">${bodyHtml}</div>

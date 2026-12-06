@@ -4,10 +4,10 @@ export const CANVAS_W = 1120;
 export const CANVAS_H = 700;
 
 export const ARENA = {
-  x: 80,
-  y: 74,
-  w: 960,
-  h: 560,
+  x: 24,
+  y: 54,
+  w: 1072,
+  h: 586,
   radius: 26,
 } as const;
 

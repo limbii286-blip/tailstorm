@@ -602,8 +602,8 @@ body {
 .snkrx-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 1.55fr 0.72fr 0.95fr;
-  gap: 14px;
+  grid-template-columns: 1.44fr 0.96fr 1.04fr;
+  gap: 12px;
   min-height: 0;
 }
 
@@ -810,11 +810,12 @@ body {
   white-space: nowrap;
 }
 
-/* Zone 1 Bottom: Enlarged Item Market */
+/* Zone 1 Bottom: Collectible RPG Item Market */
 .snkrx-relics-section {
   flex: 1;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
   background: var(--surface-elevated);
   border: 2px solid var(--border);
@@ -827,29 +828,27 @@ body {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 9px;
-  flex: 1;
-  min-height: 0;
+  align-items: start;
 }
 
 .item-market-card {
   background: var(--surface-card);
   border: 2.5px solid var(--ink);
-  box-shadow: 0 3px 0 var(--ink);
-  border-radius: 13px;
-  padding: 7px 8px;
+  box-shadow: 0 4px 0 var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   text-align: center;
-  gap: 4px;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.14s ease, box-shadow 0.12s ease;
 }
 
 .item-market-card:hover:not(.disabled):not(.sold) {
   background: var(--gold-soft);
-  transform: translateY(-2px);
-  box-shadow: 0 5px 0 var(--ink);
+  transform: translateY(-3px);
+  box-shadow: 0 6px 0 var(--ink);
 }
 
 .item-market-card.disabled:not(.sold) {
@@ -862,22 +861,27 @@ body {
   opacity: 0.3;
   cursor: default;
   justify-content: center;
+  min-height: 158px;
   font-size: 11px;
   font-weight: 700;
   border-style: dashed;
   box-shadow: none;
 }
 
-.item-market-top {
-  width: 100%;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.item-market-ico {
+.item-market-art {
+  background: linear-gradient(180deg, #fef3c7 0%, #fffbeb 100%);
+  border-bottom: 2px solid rgba(43, 36, 64, 0.14);
+  padding: 8px 6px 6px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.item-market-body {
+  padding: 7px 8px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .item-market-name {
@@ -896,6 +900,22 @@ body {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-height: 36px;
+}
+
+.item-buy-pill {
+  margin: 0 8px 8px;
+  background: var(--gold-bright);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-family: 'Fredoka', 'Archivo Black', sans-serif;
+  font-size: 11.5px;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .snkrx-owned-relics {
@@ -907,9 +927,9 @@ body {
 }
 
 .owned-relic-tile {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   background: var(--surface-card);
   border: 2px solid var(--ink);
   display: flex;
@@ -958,20 +978,34 @@ body {
 .snkrx-syn-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--ink);
+  min-width: 0;
+}
+
+.snkrx-syn-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.snkrx-syn-hint {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .syn-pips {
   display: inline-flex;
-  gap: 3px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .spip {
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   border-radius: 3px;
   background: #e2e8f0;
   border: 1.5px solid rgba(43, 36, 64, 0.25);
@@ -1009,6 +1043,18 @@ body {
 
 .snkrx-party-row.role-head { border-left: 5px solid #f59e0b; background: #fffbeb; }
 .snkrx-party-row.role-tail { border-left: 5px solid #0ea5e9; background: #f0f9ff; }
+
+.party-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  border: 1.5px solid rgba(43, 36, 64, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 
 .snkrx-party-info {
   flex: 1;

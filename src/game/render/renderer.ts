@@ -184,24 +184,7 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 2.5 Active Water-Wake Lasso & Whirlpool Vortexes (Gölet Girdabı)
-  if (state.phase === 'wave' && state.trail.length > 10) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(state.trail[0].x, state.trail[0].y);
-    for (let i = 2; i < state.trail.length; i += 2) {
-      ctx.lineTo(state.trail[i].x, state.trail[i].y);
-    }
-    ctx.strokeStyle =
-      state.lassoCooldown > 0 ? 'rgba(148, 163, 184, 0.22)' : 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.setLineDash([8, 9]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
+  // 2.5 Whirlpool Vortexes (Gölet Girdabı)
   for (const wp of state.whirlpools) {
     const t = Math.max(0, wp.timer / wp.maxTimer);
     ctx.save();
@@ -235,9 +218,9 @@ export function renderGame(
     ctx.restore();
   }
 
-  // 3. Duckling Caravan Water-Wake & Sunny Golden Ribbon
+  // 3. Duckling Squad (no rope/ribbon by default; subtle electric arc only when static_ribbon is owned)
   const aliveHeroes = state.squad.filter((h) => h.alive);
-  if (aliveHeroes.length >= 2) {
+  if (aliveHeroes.length >= 2 && state.relics.includes('static_ribbon')) {
     const ribbonPts =
       state.trail.length >= 2
         ? getTrailPointsUpTo(state.trail, (aliveHeroes.length - 1) * SEGMENT_SPACING)
@@ -246,43 +229,17 @@ export function renderGame(
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      const hasStatic = state.relics.includes('static_ribbon');
-
-      // Soft white pond foam wake
       ctx.beginPath();
       ctx.moveTo(ribbonPts[0].x, ribbonPts[0].y);
       for (let i = 1; i < ribbonPts.length; i++) {
         ctx.lineTo(ribbonPts[i].x, ribbonPts[i].y);
       }
-      ctx.strokeStyle = hasStatic ? 'rgba(56, 189, 248, 0.36)' : 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = 20;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 10;
       ctx.stroke();
-
-      // Ink border + sunny sky/gold ribbon
-      ctx.strokeStyle = INK_COLOR;
-      ctx.lineWidth = 11;
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 4;
       ctx.stroke();
-
-      ctx.strokeStyle = hasStatic ? '#38BDF8' : '#FFD166';
-      ctx.lineWidth = 6.5;
-      ctx.stroke();
-
-      // Playful paddling ripple splashes behind the last duckling
-      const tailEnd = ribbonPts[ribbonPts.length - 1];
-      const tailPrev = ribbonPts[Math.max(0, ribbonPts.length - 2)];
-      const tailAng = Math.atan2(tailEnd.y - tailPrev.y, tailEnd.x - tailPrev.x);
-      const sway = Math.sin(time * 9) * 0.25;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 3;
-      for (const offset of [-0.35, 0, 0.35]) {
-        ctx.beginPath();
-        ctx.moveTo(tailEnd.x, tailEnd.y);
-        ctx.lineTo(
-          tailEnd.x + Math.cos(tailAng + offset + sway) * 16,
-          tailEnd.y + Math.sin(tailAng + offset + sway) * 16,
-        );
-        ctx.stroke();
-      }
       ctx.restore();
     }
   }

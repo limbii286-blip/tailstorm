@@ -96,21 +96,14 @@ export function drawArena(
   }
   ctx.restore();
 
-  // 2. Organic Rounded Pond Bank (Warm Sandy / Pebble Rim)
+  // 2. Soft drop shadow directly under the single pond edge (no extra outer rectangle)
   ctx.save();
-  ctx.shadowColor = 'rgba(20, 34, 28, 0.34)';
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = palette.fenceOuter;
-  roundRectPath(ctx, ARENA.x - 16, ARENA.y - 16, ARENA.w + 32, ARENA.h + 32, 34);
+  ctx.shadowColor = 'rgba(20, 34, 28, 0.28)';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = palette.floorA;
+  roundRectPath(ctx, ARENA.x, ARENA.y, ARENA.w, ARENA.h, 24);
   ctx.fill();
   ctx.restore();
-
-  roundRectPath(ctx, ARENA.x - 11, ARENA.y - 11, ARENA.w + 22, ARENA.h + 22, 30);
-  ctx.fillStyle = palette.fenceInner;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = INK_COLOR;
-  ctx.stroke();
 
   // 3. Layered Pastel Pond Water Interior (Zero Checkerboard!)
   ctx.save();
