@@ -11,12 +11,10 @@ import {
   buyHero,
   buyRelic,
   canBuyHero,
-  canHealSquadInShop,
   computeBaseInterest,
   getHeroSellValue,
   getMaxSquadSize,
   getShopLevelUpCost,
-  healSquadInShop,
   moveHeroOrder,
   pickRelicDraft,
   rerollShop,
@@ -36,12 +34,34 @@ export interface HudCallbacks {
 
 const DIFF_LABELS = ['Normal', 'Zor', 'Fırtına III', 'Fırtına IV', 'Fırtına V'];
 
+const HERO_SHORT_ROLE: Record<string, string> = {
+  bramble: 'Yakın • 360° Dönüş',
+  pip: 'Okçu • Çift Ok',
+  ember: 'Büyücü • Alev Havuzu',
+  pebble: 'Tank • Buz Halkası',
+  clover: 'Şifacı • Can Yeniler',
+  sizzle: 'Okçu • Alev Yelpazesi',
+  glint: 'Nişancı • Buz Mızrağı',
+  tumble: 'Tank • Köz Mayını',
+  nimbus: 'Büyücü • Fırtına Bulutu',
+  kestrel: 'Okçu • Dev Frizbi',
+  solara: 'Büyücü • Güneş Patlaması',
+  zephyra: 'Tank • Zincir Şimşek',
+  phantom: 'Hızlı • Kritik Hançer',
+  wraith: 'Hayalet • Can Çalar',
+  nightblade: 'Nişancı • Seken Oklar',
+  puppeteer: 'Çağırıcı • Oyuncak Ördek',
+  beekeeper: 'Çağırıcı • Arı Sürüsü',
+  engineer: 'Çağırıcı • Su Tareti',
+};
+
 export class GameHud {
   private root: HTMLElement;
   private engine: GameEngine;
   private cb: HudCallbacks;
   private lastKey = '';
   private codexOpen = false;
+  private setupOpen = false;
   private codexTab: 'heroes' | 'relics' | 'achievements' = 'heroes';
 
   constructor(root: HTMLElement, engine: GameEngine, cb: HudCallbacks = {}) {
@@ -167,7 +187,7 @@ export class GameHud {
     for (const slot of s.shopSlots) {
       if (!slot.sold && slot.heroId && wouldMergeOnBuy(s.squad, slot.heroId)) {
         const def = getHeroDef(slot.heroId);
-        return `<span><strong>BİRLEŞME FIRSATI:</strong> <strong>${def.name}</strong> kartına tıkla — 3 kopya otomatik <strong>2★</strong> olur!</span><span style="color:#a6a3b8;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
+        return `<span><strong>BİRLEŞME FIRSATI:</strong> <strong>${def.name}</strong> kartına tıkla — 3 kopya otomatik <strong>2★</strong> olur!</span><span style="color:#5c5470;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
       }
     }
 
@@ -177,107 +197,116 @@ export class GameHud {
         for (const t of def.traits) {
           const cur = synergies.find((x) => x.id === t)?.count ?? 0;
           if (cur === 1 || cur === 3) {
-            return `<span><strong>SİNERJİ FIRSATI:</strong> <strong>${def.name}</strong> alırsan <strong>${SYNERGIES[t].name} (${cur + 1})</strong> açılır.</span><span style="color:#a6a3b8;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
+            return `<span><strong>SİNERJİ FIRSATI:</strong> <strong>${def.name}</strong> alırsan <strong>${SYNERGIES[t].name} (${cur + 1})</strong> açılır.</span><span style="color:#5c5470;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
           }
         }
       }
     }
 
-    return `<span>Detay görmek için herhangi bir kartın, sinerjinin veya yadigarın üzerine gel • <strong>BAŞ</strong> -%20 hasar alır, <strong>KUYRUK</strong> +%20 hızlı vurur.</span><span style="color:#a6a3b8;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
+    return `<span>Detay görmek için herhangi bir kartın, sinerjinin veya yadigarın üzerine gel • <strong>BAŞ</strong> -%20 hasar alır, <strong>KUYRUK</strong> +%20 hızlı vurur.</span><span style="color:#5c5470;">Sıradaki: <strong>${nextWave.previewTitle}</strong></span>`;
   }
 
   private renderTitle(): void {
     const p = this.engine.persistent;
     const maxDiff = p.maxUnlockedDifficulty || 3;
     const savedRun = this.engine.getSavedRunSummary();
+    const activeSquad = STARTER_SQUADS.find((s) => s.id === this.engine.selectedStarterId) ?? STARTER_SQUADS[0];
+    const activeDiffLabel = DIFF_LABELS[this.engine.selectedDifficulty - 1] ?? 'Normal';
 
     this.root.innerHTML = `
       <div class="title-overlay">
-        <div class="title-header">
-          <div class="title-badge">ÖRDEK KERVANI • KAWAİİ ROGUELIKE</div>
-          <h1 class="title-logo">DUCKSTORM</h1>
-          <p class="title-sub">Ördek yavrularını sıraya diz, kostümleri birleştir ve göleti yaramazlardan koru.</p>
-          <div class="hud-group" style="margin-top:4px;">
+        <div class="title-hero-card">
+          <div class="title-header">
+            <div class="title-badge">ÖRDEK KERVANI • KAWAİİ ROGUELIKE</div>
+            <h1 class="title-logo">DUCKSTORM</h1>
+            <p class="title-sub">Yavrularını topla, göleti yaramazlardan koru!</p>
+          </div>
+
+          <button type="button" class="title-setup-chip" id="btn-toggle-setup">
+            <span>Takım: <strong>${activeSquad.name}</strong> • ${activeDiffLabel}</span>
+            <span style="color:#b45309;">${this.setupOpen ? '▲ Kapat' : '▾ Değiştir'}</span>
+          </button>
+
+          <div class="title-actions">
+            ${
+              savedRun
+                ? `<button class="btn btn-jade" id="btn-resume-run" style="font-size:15px; padding:11px 22px;">
+                    ${svgIcon('play', 16)} DEVAM ET (Dalga ${savedRun.wave})
+                  </button>`
+                : ''
+            }
+            <button class="btn btn-go" id="btn-play" style="font-size:19px; padding:12px 38px;">
+              ${svgIcon('play', 18)} ${savedRun ? 'YENİ OYUN' : 'OYNA'}
+            </button>
+            <button class="btn" id="btn-codex">
+              ${svgIcon('book', 15)} Ördek Yavruları (${p.achievements.length}/${ACHIEVEMENTS.length})
+            </button>
+          </div>
+
+          <div class="hud-group" style="justify-content:center;">
             <span class="pill">${svgIcon('trophy', 14)} En İyi Dalga: ${p.bestWave}</span>
             <span class="pill pill-gold">${svgIcon('star', 14)} En İyi Skor: ${p.bestScore}</span>
           </div>
         </div>
 
-        <div class="onboarding-strip">
-          <div class="onboard-step">
-            <div class="onboard-num">1</div>
-            <div>
-              <div class="onboard-title">Kafileyi Yönet & Sıyrıl</div>
-              <div class="onboard-desc"><strong>A/D</strong> veya fareyle dön. <strong>Boşluk</strong> ile mermiden sıyrıl (+2 Altın!).</div>
-            </div>
-          </div>
-          <div class="onboard-step">
-            <div class="onboard-num">2</div>
-            <div>
-              <div class="onboard-title">3'lü Birleştir & Sırala</div>
-              <div class="onboard-desc">Aynı 3 yavru otomatik <strong>2★</strong> olur. Baş hasarı emer, kuyruk hızlı vurur.</div>
-            </div>
-          </div>
-          <div class="onboard-step">
-            <div class="onboard-num">3</div>
-            <div>
-              <div class="onboard-title">Sinerji & Ulti Patlat</div>
-              <div class="onboard-desc">Ortak sinerjileri topla; bar dolunca <strong>Q / Sağ Tık</strong> ile Ulti patlat!</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="starter-grid">
-          ${STARTER_SQUADS.map((sq, i) => {
-            const locked = sq.unlockAchievement && !p.achievements.includes(sq.unlockAchievement);
-            const ach = sq.unlockAchievement ? ACHIEVEMENTS.find((a) => a.id === sq.unlockAchievement) : null;
-            return `
-            <div class="starter-card ${this.engine.selectedStarterId === sq.id ? 'selected' : ''} ${locked ? 'locked' : ''}" data-starter="${sq.id}" data-locked="${locked ? '1' : '0'}" title="${locked && ach ? `Kilitli: ${ach.description}` : sq.tagline}">
-              ${i === 0 ? `<div class="starter-rec-badge">BAŞLANGIÇ ÖNERİSİ</div>` : ''}
-              <div class="starter-portraits">
-                <canvas width="44" height="44" data-hero="${sq.heroIds[0]}"></canvas>
-                <canvas width="44" height="44" data-hero="${sq.heroIds[1]}"></canvas>
-              </div>
-              <div>
-                <div class="starter-name">${locked ? svgIcon('lock', 12) : ''} ${sq.name}</div>
-                <div class="starter-tagline">${locked && ach ? `Kilit: ${ach.title}` : sq.tagline}</div>
-              </div>
-            </div>
-          `;
-          }).join('')}
-        </div>
-
-        <div class="difficulty-bar" role="group" aria-label="Zorluk Seçimi">
-          ${[1, 2, 3, 4, 5]
-            .map((d) => {
-              const unlocked = d <= maxDiff;
-              const active = this.engine.selectedDifficulty === d;
-              return `<button class="diff-pill ${active ? 'active' : ''}" data-diff="${d}" ${unlocked ? '' : 'disabled'}>
-                ${unlocked ? svgIcon('bolt', 12) : svgIcon('lock', 12)} ${DIFF_LABELS[d - 1]}
-              </button>`;
-            })
-            .join('')}
-        </div>
-
-        <div class="title-actions">
-          ${
-            savedRun
-              ? `<button class="btn btn-jade" id="btn-resume-run" style="font-size:15px; padding:11px 22px;">
-                  ${svgIcon('play', 16)} DEVAM ET (Dalga ${savedRun.wave})
-                </button>`
-              : ''
-          }
-          <button class="btn btn-go" id="btn-play" style="font-size:17px; padding:11px 34px;">
-            ${svgIcon('play', 17)} ${savedRun ? 'YENİ GÖLET' : 'GÖLETE GİR'}
-          </button>
-          <button class="btn" id="btn-codex">
-            ${svgIcon('book', 15)} Ördek Yavruları (${p.achievements.length}/${ACHIEVEMENTS.length})
-          </button>
-        </div>
+        ${
+          this.setupOpen
+            ? `<div class="title-drawer">
+                <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+                  <span class="snkrx-label">Başlangıç Takımı &amp; Zorluk</span>
+                  <button type="button" class="btn btn-xs" id="btn-close-setup">Tamam</button>
+                </div>
+                <div class="starter-grid">
+                  ${STARTER_SQUADS.map((sq, i) => {
+                    const locked = sq.unlockAchievement && !p.achievements.includes(sq.unlockAchievement);
+                    const ach = sq.unlockAchievement ? ACHIEVEMENTS.find((a) => a.id === sq.unlockAchievement) : null;
+                    return `
+                    <div class="starter-card ${this.engine.selectedStarterId === sq.id ? 'selected' : ''} ${locked ? 'locked' : ''}" data-starter="${sq.id}" data-locked="${locked ? '1' : '0'}" title="${locked && ach ? `Kilitli: ${ach.description}` : sq.tagline}">
+                      ${i === 0 ? `<div class="starter-rec-badge">ÖNERİLEN</div>` : ''}
+                      <div class="starter-portraits">
+                        <canvas width="40" height="40" data-hero="${sq.heroIds[0]}"></canvas>
+                        <canvas width="40" height="40" data-hero="${sq.heroIds[1]}"></canvas>
+                      </div>
+                      <div>
+                        <div class="starter-name">${locked ? svgIcon('lock', 12) : ''} ${sq.name}</div>
+                        <div class="starter-tagline">${locked && ach ? `Kilit: ${ach.title}` : sq.tagline}</div>
+                      </div>
+                    </div>
+                  `;
+                  }).join('')}
+                </div>
+                <div class="difficulty-bar" role="group" aria-label="Zorluk Seçimi">
+                  ${[1, 2, 3, 4, 5]
+                    .map((d) => {
+                      const unlocked = d <= maxDiff;
+                      const active = this.engine.selectedDifficulty === d;
+                      return `<button class="diff-pill ${active ? 'active' : ''}" data-diff="${d}" ${unlocked ? '' : 'disabled'}>
+                        ${unlocked ? svgIcon('bolt', 12) : svgIcon('lock', 12)} ${DIFF_LABELS[d - 1]}
+                      </button>`;
+                    })
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
       </div>
     `;
     this.hydratePortraits();
 
+    const toggleSetupBtn = this.root.querySelector<HTMLButtonElement>('#btn-toggle-setup');
+    if (toggleSetupBtn) {
+      toggleSetupBtn.onclick = () => {
+        this.setupOpen = !this.setupOpen;
+        this.render(true);
+      };
+    }
+    const closeSetupBtn = this.root.querySelector<HTMLButtonElement>('#btn-close-setup');
+    if (closeSetupBtn) {
+      closeSetupBtn.onclick = () => {
+        this.setupOpen = false;
+        this.render(true);
+      };
+    }
     this.root.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) => {
       b.onclick = () => {
         this.engine.selectedDifficulty = Number(b.dataset.diff ?? '1');
@@ -422,7 +451,6 @@ export class GameHud {
     const baseInterest = computeBaseInterest(s.gold);
     const piggyInterest = s.relics.includes('golden_piggy') ? Math.min(5, Math.floor(s.gold / 5)) : 0;
     const totalInterest = baseInterest + piggyInterest;
-    const canHeal = canHealSquadInShop(s);
     const lvlCost = getShopLevelUpCost(s.shopLevel);
     const emptySlots = Math.max(0, maxCap - s.squad.length);
     const showMergeToast = s.mergeToast && Date.now() - s.mergeToast.ts < 2200;
@@ -462,7 +490,8 @@ export class GameHud {
                   const willMerge = wouldMergeOnBuy(s.squad, slot.heroId);
                   const ownedT1 = s.squad.filter((h) => h.defId === slot.heroId && h.tier === 1).length;
                   const alreadyInSquad = s.squad.some((h) => h.defId === slot.heroId);
-                  const inspectHtml = `<strong>${def.name} (${def.cost}g)</strong> — ${def.traits.map((t) => SYNERGIES[t].name).join(' / ')} • ${def.abilitySummary} <span style="color:#72efdd;">[2★: ${def.t2Bonus}]</span>`;
+                  const shortRole = HERO_SHORT_ROLE[def.id] ?? def.title;
+                  const inspectHtml = `<strong>${def.name} (${def.cost}g)</strong> — ${def.traits.map((t) => SYNERGIES[t].name).join(' / ')} • ${def.abilitySummary} <span style="color:#0f766e;">[2★: ${def.t2Bonus}]</span>`;
 
                   return `<div class="snkrx-buy-card ${willMerge ? 'will-merge' : ''} ${affordable ? '' : 'disabled'}"
                     data-buy-card="${idx}"
@@ -475,14 +504,15 @@ export class GameHud {
                         ${svgIcon(slot.locked ? 'lock' : 'unlock', 12)}
                       </button>
                     </div>
-                    <canvas width="56" height="56" data-hero="${def.id}"></canvas>
+                    <canvas width="52" height="52" data-hero="${def.id}"></canvas>
                     <div class="snkrx-hero-name">${def.name}</div>
+                    <div class="snkrx-hero-role">${shortRole}</div>
                     <div class="snkrx-card-traits">
                       ${def.traits
                         .map((t) => {
                           const c = synergies.find((x) => x.id === t)?.count ?? 0;
                           const hot = !alreadyInSquad && (c === 1 || c === 3);
-                          return `<span class="trait-ico-chip ${hot ? 'hot' : ''}">${traitIcon(t, 14)}</span>`;
+                          return `<span class="trait-label-pill ${hot ? 'hot' : ''}">${traitIcon(t, 11)} ${SYNERGIES[t].name}</span>`;
                         })
                         .join('')}
                     </div>
@@ -498,22 +528,26 @@ export class GameHud {
 
             <div class="snkrx-relics-section">
               <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span class="snkrx-sublabel">${svgIcon('treasure', 13)} YADİGAR PAZARI & ÇANTAN (${s.relics.length})</span>
+                <span class="snkrx-label" style="font-size:12.5px;">${svgIcon('treasure', 14)} EŞYA PAZARI</span>
+                <span class="snkrx-sublabel">ÇANTAN (${s.relics.length})</span>
               </div>
-              <div class="snkrx-relic-row">
+              <div class="item-market-grid">
                 ${s.relicShopSlots
                   .map((slot, idx) => {
-                    if (!slot.relicId || slot.sold) return '';
+                    if (!slot.relicId || slot.sold) {
+                      return `<div class="item-market-card sold">ALINDI</div>`;
+                    }
                     const r = getRelicDef(slot.relicId);
                     const canAfford = s.gold >= r.cost;
-                    return `<div class="snkrx-relic-buy ${canAfford ? '' : 'disabled'}"
+                    return `<div class="item-market-card ${canAfford ? '' : 'disabled'}"
                       data-buy-relic="${idx}"
-                      data-inspect="<strong>Yadigar — ${r.name} (${r.cost}g):</strong> ${r.description}">
-                      <div class="relic-ico-box" style="width:32px; height:32px;">${relicIcon(r.id, 18)}</div>
-                      <div style="text-align:left;">
-                        <div style="font-size:12px; font-weight:700;">${r.name}</div>
-                        <div style="font-size:11px; color:#ffd166; font-weight:700;">${r.cost} Altın</div>
+                      data-inspect="<strong>Eşya — ${r.name} (${r.cost}g):</strong> ${r.description}">
+                      <div class="item-market-top">
+                        <span class="cost-chip c5">${r.cost}g</span>
                       </div>
+                      <div class="item-market-ico">${relicIcon(r.id, 38)}</div>
+                      <div class="item-market-name">${r.name}</div>
+                      <div class="item-market-desc">${r.description}</div>
                     </div>`;
                   })
                   .join('')}
@@ -521,11 +555,11 @@ export class GameHud {
               <div class="snkrx-owned-relics">
                 ${
                   s.relics.length === 0
-                    ? `<span style="font-size:11.5px; color:#6e6b82;">Henüz yadigarın yok — yukarıdan satın al veya bosslardan kazan.</span>`
+                    ? `<span style="font-size:11px; color:#5c5470;">Eşya ve sinerji kombinasyonlarıyla taktiğini kur!</span>`
                     : s.relics
                         .map((rid) => {
                           const rd = getRelicDef(rid);
-                          return `<div class="owned-relic-tile" data-inspect="<strong>Sahip Olduğun Yadigar — ${rd.name}:</strong> ${rd.description}">${relicIcon(rid, 20)}</div>`;
+                          return `<div class="owned-relic-tile" data-inspect="<strong>Sahip Olduğun Eşya — ${rd.name}:</strong> ${rd.description}">${relicIcon(rid, 28)}</div>`;
                         })
                         .join('')
                 }
@@ -565,16 +599,13 @@ export class GameHud {
           <div class="snkrx-col">
             <div class="snkrx-col-head">
               <span class="snkrx-label">${svgIcon('crown', 15)} TAKIMIN (${s.squad.length}/${maxCap})</span>
-              <button class="btn btn-xs btn-coral" id="btn-heal" ${canHeal ? '' : 'disabled'} data-inspect="<strong>Takımı İyileştir (${s.healCost}g):</strong> Düşen ruhları diriltir ve tüm takıma +%35 can yeniler.">
-                ${svgIcon('heart', 11)} İyileştir (${s.healCost}g)
-              </button>
+              <span class="snkrx-sublabel">TAM CAN</span>
             </div>
             <div class="snkrx-party-list">
               ${s.squad
                 .map((h, idx) => {
                   const def = getHeroDef(h.defId);
                   const refund = getHeroSellValue(h);
-                  const hpPct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
                   const isHead = idx === 0;
                   const isTail = idx === s.squad.length - 1 && s.squad.length >= 2;
                   const roleCls = isHead ? 'role-head' : isTail ? 'role-tail' : '';
@@ -583,17 +614,17 @@ export class GameHud {
                     : isTail
                       ? 'KUYRUK pozisyonu: +%20 saldırı hızı & +%15 kritik.'
                       : 'ORTA pozisyonu: +%12 hasar aurası.';
-                  const inspectHtml = `<strong>${def.name} ${h.tier}★</strong> (${h.hp}/${h.maxHp} Can) — ${roleInspect} • ${def.abilitySummary}`;
+                  const inspectHtml = `<strong>${def.name} ${h.tier}★</strong> (${h.maxHp} Can) — ${roleInspect} • ${def.abilitySummary}`;
 
                   return `<div class="snkrx-party-row ${roleCls}" data-inspect="${inspectHtml.replace(/"/g, '&quot;')}">
                     <canvas width="34" height="34" data-hero="${h.defId}" data-tier="${h.tier}"></canvas>
                     <div class="snkrx-party-info">
                       <div class="snkrx-party-name">
                         <span>${def.name}</span>
-                        <span style="color:#ffd166; font-size:11px;">${'★'.repeat(h.tier)}</span>
+                        <span style="color:#b45309; font-size:11px;">${'★'.repeat(h.tier)}</span>
                         ${isHead ? '<span class="role-mini head">BAŞ</span>' : isTail ? '<span class="role-mini tail">KUY</span>' : ''}
                       </div>
-                      <div class="snkrx-party-hp"><i style="width:${hpPct}%"></i></div>
+                      <div class="snkrx-party-traits">${def.traits.map((t) => SYNERGIES[t].name).join(' • ')}</div>
                     </div>
                     <div style="display:flex; gap:3px; align-items:center;">
                       <button class="btn btn-xs btn-icon" data-move-left="${idx}" ${idx === 0 ? 'disabled' : ''} title="Yukarı (Öne)">▲</button>
@@ -730,13 +761,6 @@ export class GameHud {
       }
     };
 
-    this.root.querySelector<HTMLButtonElement>('#btn-heal')!.onclick = () => {
-      if (healSquadInShop(s)) {
-        this.cb.onBuy?.();
-        this.render(true);
-      }
-    };
-
     this.root.querySelector<HTMLButtonElement>('#btn-next-wave')!.onclick = () => {
       this.engine.startWave(s.wave + 1);
     };
@@ -752,17 +776,17 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card">
-          <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#ffd166;">
+          <h2 style="font-family:'Fredoka','Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#b45309;">
             ${svgIcon('crossroads', 24)} Gölet Kavşağı — Yolunu Seç
           </h2>
-          <p style="margin:0; color:#cbe4d8; font-size:13px;">Sonraki dalga öncesinde ördek kafilen için bir lütuf seç.</p>
+          <p style="margin:0; color:#5c5470; font-size:13px;">Sonraki dalga öncesinde ördek kafilen için bir lütuf seç.</p>
           <div class="draft-grid">
             ${s.crossroadsOptions
               .map(
                 (opt) => `<div class="draft-card" data-crossroads="${opt.id}" style="border-top:4px solid ${opt.accent};">
                   <div>${iconMap[opt.id]}</div>
                   <div style="font-weight:700; font-size:16px;">${opt.title}</div>
-                  <div style="font-size:12px; color:#a6a3b8; line-height:1.35;">${opt.subtitle}</div>
+                  <div style="font-size:12px; color:#5c5470; line-height:1.35;">${opt.subtitle}</div>
                 </div>`,
               )
               .join('')}
@@ -784,10 +808,10 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card">
-          <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#ffd166;">
+          <h2 style="font-family:'Fredoka','Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px; color:#b45309;">
             ${svgIcon('treasure', 24)} Gölet Yadigarı — 1 Tane Seç
           </h2>
-          <p style="margin:0; color:#a6a3b8; font-size:13px;">Seçtiğin yadigar koşu boyunca kalıcı olarak aktif kalır.</p>
+          <p style="margin:0; color:#5c5470; font-size:13px;">Seçtiğin yadigar koşu boyunca kalıcı olarak aktif kalır.</p>
           <div class="draft-grid">
             ${s.relicDraftOptions
               .map((id) => {
@@ -795,7 +819,7 @@ export class GameHud {
                 return `<div class="draft-card" data-draft="${id}">
                   <div class="relic-ico-box" style="width:48px; height:48px;">${relicIcon(r.id, 28)}</div>
                   <div style="font-weight:700; font-size:16px;">${r.name}</div>
-                  <div style="font-size:12px; color:#a6a3b8; line-height:1.35;">${r.description}</div>
+                  <div style="font-size:12px; color:#5c5470; line-height:1.35;">${r.description}</div>
                 </div>`;
               })
               .join('')}
@@ -821,7 +845,7 @@ export class GameHud {
           <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:24px; display:flex; align-items:center; gap:8px;">
             ${svgIcon('pause', 22)} Duraklatıldı
           </h2>
-          <div style="font-size:12px; color:#a6a3b8;">
+          <div style="font-size:12px; color:#5c5470;">
             Yön: A/D veya Fare • Atılma: Boşluk • Ulti: Q / Sağ Tık
           </div>
           <div style="display:flex; flex-direction:column; gap:10px; width:100%;">
@@ -857,7 +881,7 @@ export class GameHud {
     this.root.innerHTML = `
       <div class="modal-backdrop">
         <div class="modal-card">
-          <h2 style="font-family:'Archivo Black',sans-serif; margin:0; font-size:28px; color:${victory ? '#ffd166' : '#ff4d5a'}; display:flex; align-items:center; gap:8px;">
+          <h2 style="font-family:'Fredoka','Archivo Black',sans-serif; margin:0; font-size:28px; color:${victory ? '#b45309' : '#be123c'}; display:flex; align-items:center; gap:8px;">
             ${victory ? svgIcon('crown', 26) : svgIcon('skull', 26)}
             ${victory ? 'ZAFER! Gölet Kurtarıldı!' : `${s.wave}. Dalgada Yoruldun`}
           </h2>
@@ -869,7 +893,7 @@ export class GameHud {
             <div class="stat-box"><div class="stat-val">${s.stats.mergesCompleted}</div><div class="stat-lbl">BİRLEŞME</div></div>
           </div>
           <div class="dmg-breakdown">
-            <div style="font-weight:700; font-size:11.5px; color:#cbe4d8; text-align:left; margin-bottom:2px;">KAFİLE HASAR DAĞILIMI</div>
+            <div style="font-weight:700; font-size:11.5px; color:#5c5470; text-align:left; margin-bottom:2px;">KAFİLE HASAR DAĞILIMI</div>
             ${sorted
               .slice(0, 5)
               .map((h) => {
@@ -918,10 +942,10 @@ export class GameHud {
           const seen = p.discoveredHeroes.includes(def.id);
           return `<div class="codex-card ${seen ? '' : 'unseen'}">
             <canvas width="44" height="44" data-hero="${def.id}"></canvas>
-            <div style="font-weight:700; font-size:13.5px;">${def.name} <span style="color:#ffd166;">(${def.cost}g)</span></div>
+            <div style="font-weight:700; font-size:13.5px;">${def.name} <span style="color:#b45309;">(${def.cost}g)</span></div>
             <div class="trait-pills">${def.traits.map((t) => `<span class="trait-pill">${traitIcon(t, 11)} ${SYNERGIES[t].name}</span>`).join('')}</div>
-            <div style="font-size:11px; color:#a6a3b8; line-height:1.3;">${def.abilitySummary}</div>
-            <div style="font-size:10.5px; color:#72efdd;">3★: ${def.t3Bonus}</div>
+            <div style="font-size:11px; color:#5c5470; line-height:1.3;">${def.abilitySummary}</div>
+            <div style="font-size:10.5px; color:#0f766e; font-weight:700;">3★: ${def.t3Bonus}</div>
           </div>`;
         }).join('')}
       </div>`;
@@ -931,8 +955,8 @@ export class GameHud {
           const seen = p.discoveredRelics.includes(r.id);
           return `<div class="codex-card ${seen ? '' : 'unseen'}">
             <div class="relic-ico-box">${relicIcon(r.id, 20)}</div>
-            <div style="font-weight:700; font-size:13.5px;">${r.name} <span style="color:#ffd166;">(${r.cost}g)</span></div>
-            <div style="font-size:11px; color:#a6a3b8; line-height:1.3;">${r.description}</div>
+            <div style="font-weight:700; font-size:13.5px;">${r.name} <span style="color:#b45309;">(${r.cost}g)</span></div>
+            <div style="font-size:11px; color:#5c5470; line-height:1.3;">${r.description}</div>
           </div>`;
         }).join('')}
       </div>`;
@@ -943,7 +967,7 @@ export class GameHud {
           return `<div class="ach-card ${done ? 'done' : ''}">
             <div>${done ? svgIcon('medal', 24) : svgIcon('lock', 20)}</div>
             <div style="font-weight:700; font-size:13.5px;">${a.title}</div>
-            <div style="font-size:11px; color:#a6a3b8; line-height:1.3;">${a.description}</div>
+            <div style="font-size:11px; color:#5c5470; line-height:1.3;">${a.description}</div>
             ${a.rewardText ? `<div class="pill pill-gold" style="font-size:10px;">${a.rewardText}</div>` : ''}
           </div>`;
         }).join('')}

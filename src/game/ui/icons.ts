@@ -34,10 +34,14 @@ export type IconName =
   | 'book'
   | 'medal';
 
-const INK = '#141124';
+const INK = '#2B2440';
 
 function wrap(inner: string, size: number, extraClass = ''): string {
   return `<svg class="svg-ico ${extraClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+}
+
+function wrapItem(inner: string, size: number, extraClass = ''): string {
+  return `<svg class="svg-ico ${extraClass}" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
 }
 
 const ICONS: Record<IconName, string> = {
@@ -95,24 +99,97 @@ export function traitIcon(id: TraitId, size = 14): string {
 }
 
 const RELIC_SVGS: Record<string, string> = {
-  magnet_bell: `<path d="M7 5v8a5 5 0 0 0 10 0V5" stroke="#FF3B6B" stroke-width="3.5" stroke-linecap="round"/><path d="M5 5h4M15 5h4" stroke="${INK}" stroke-width="2.4"/>`,
-  spiky_saddle: `<polygon points="12,3 15,8 21,7 17,12 20,18 14,16 12,21 10,16 4,18 7,12 3,7 9,8" fill="#10B981" stroke="${INK}" stroke-width="1.8"/>`,
-  tail_whip: ICONS.bolt,
-  headstrong_crown: ICONS.crown,
-  lucky_clover: `<circle cx="9" cy="9" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><circle cx="15" cy="9" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="#22C55E" stroke="${INK}" stroke-width="2"/><path d="M12 16v6" stroke="${INK}" stroke-width="2.2"/>`,
-  honey_pot: `<rect x="6" y="7" width="12" height="13" rx="4" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><rect x="8" y="4" width="8" height="3" fill="#FF9F1C" stroke="${INK}" stroke-width="2"/>`,
-  static_ribbon: `<path d="M3 16c4-8 6 8 9 0s5 8 9 0" stroke="#00D4C8" stroke-width="3" stroke-linecap="round"/>`,
-  prism_lens: `<polygon points="12,3 21,19 3,19" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/><polygon points="12,8 16,17 8,17" fill="#00D4C8"/>`,
-  frostbite_core: TRAIT_SVGS.frost,
-  wildfire_wick: ICONS.flame,
-  turbo_boots: `<path d="M6 16h12l2-4-5-1-2-6H8v7l-2 4Z" fill="#00D4C8" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
-  vampiric_fang: `<polygon points="5,5 9,18 12,9 15,18 19,5" fill="#FF3B6B" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
-  echo_drum: `<ellipse cx="12" cy="7" rx="8" ry="3.5" fill="#FFD60A" stroke="${INK}" stroke-width="2"/><path d="M4 7v9c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5V7" fill="#A855F7" stroke="${INK}" stroke-width="2"/>`,
-  twin_banner: `<path d="M5 3v18M5 4h13l-3 4 3 4H5" fill="#FF3B6B" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`,
-  giants_biscuit: `<circle cx="12" cy="12" r="8.5" fill="#F4A261" stroke="${INK}" stroke-width="2.2"/><circle cx="9" cy="10" r="1.4" fill="${INK}"/><circle cx="14.5" cy="9" r="1.4" fill="${INK}"/><circle cx="12.5" cy="15" r="1.4" fill="${INK}"/>`,
-  golden_piggy: `<ellipse cx="12" cy="13" rx="8" ry="6.5" fill="#FFD60A" stroke="${INK}" stroke-width="2.2"/><rect x="9" y="5" width="6" height="2.5" fill="${INK}"/><circle cx="16" cy="12" r="1.3" fill="${INK}"/>`,
+  magnet_bell: `
+    <circle cx="16" cy="16" r="14" fill="#FFE4E6" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M9 9v9a7 7 0 0 0 14 0V9h-4v9a3 3 0 0 1-6 0V9H9Z" fill="#FF4D6D" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="8.5" y="7" width="5" height="4" rx="1" fill="#FFD166" stroke="${INK}" stroke-width="1.8"/>
+    <rect x="18.5" y="7" width="5" height="4" rx="1" fill="#FFD166" stroke="${INK}" stroke-width="1.8"/>
+    <path d="M14 5l2-2M18 5l-1-2.5" stroke="#0284C7" stroke-width="2" stroke-linecap="round"/>`,
+  spiky_saddle: `
+    <circle cx="16" cy="16" r="14" fill="#D1FAE5" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M6 19c2-7 6-10 10-10s8 3 10 10l-4 3H10l-4-3Z" fill="#10B981" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="10,10 12,5 14,10" fill="#FFD166" stroke="${INK}" stroke-width="1.5"/>
+    <polygon points="15,9 17,4 19,9" fill="#FFD166" stroke="${INK}" stroke-width="1.5"/>
+    <polygon points="20,11 23,7 23,13" fill="#FFD166" stroke="${INK}" stroke-width="1.5"/>
+    <rect x="12" y="15" width="8" height="4" rx="1.5" fill="#FDE68A" stroke="${INK}" stroke-width="1.6"/>`,
+  tail_whip: `
+    <circle cx="16" cy="16" r="14" fill="#EDE9FE" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M8 23c0-5 6-5 6-10s-5-5-5-2c0 2 3 2 6 0 4-3 9-1 9 4 0 4-4 7-8 7" stroke="#7C3AED" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M21 5l-3 5h3l-2 5" stroke="#FFD166" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  headstrong_crown: `
+    <circle cx="16" cy="16" r="14" fill="#FEF3C7" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M6 22h20l-2-11-4.5 4.5L16 8l-3.5 7.5L8 11 6 22Z" fill="#FFD166" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="16" cy="17" r="2.2" fill="#FF4D6D" stroke="${INK}" stroke-width="1.4"/>
+    <circle cx="10.5" cy="18.5" r="1.6" fill="#38BDF8" stroke="${INK}" stroke-width="1.2"/>
+    <circle cx="21.5" cy="18.5" r="1.6" fill="#34D399" stroke="${INK}" stroke-width="1.2"/>`,
+  lucky_clover: `
+    <circle cx="16" cy="16" r="14" fill="#DCFCE7" stroke="${INK}" stroke-width="1.6"/>
+    <circle cx="12" cy="11.5" r="4.3" fill="#22C55E" stroke="${INK}" stroke-width="1.8"/>
+    <circle cx="20" cy="11.5" r="4.3" fill="#22C55E" stroke="${INK}" stroke-width="1.8"/>
+    <circle cx="12" cy="18.5" r="4.3" fill="#16A34A" stroke="${INK}" stroke-width="1.8"/>
+    <circle cx="20" cy="18.5" r="4.3" fill="#16A34A" stroke="${INK}" stroke-width="1.8"/>
+    <path d="M16 19v8" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="11" cy="10.5" r="1.3" fill="#BBF7D0"/>`,
+  honey_pot: `
+    <circle cx="16" cy="16" r="14" fill="#FEF9C3" stroke="${INK}" stroke-width="1.6"/>
+    <rect x="8" y="10" width="16" height="15" rx="6" fill="#F59E0B" stroke="${INK}" stroke-width="2"/>
+    <path d="M9 12c3 3 5 1 7 3s4-2 7-1v-3H9v1Z" fill="#FDE047"/>
+    <rect x="10" y="7" width="12" height="3.5" rx="1.5" fill="#B45309" stroke="${INK}" stroke-width="1.8"/>
+    <ellipse cx="13" cy="18" rx="1.6" ry="2.6" fill="#FEF08A"/>`,
+  static_ribbon: `
+    <circle cx="16" cy="16" r="14" fill="#CFFAFE" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M5 19c4-9 7 7 11-2s6 7 11-2" stroke="#0284C7" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M5 19c4-9 7 7 11-2s6 7 11-2" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round"/>
+    <polygon points="16,5 17.5,8.5 21,9 18,11.5 19,15 16,13 13,15 14,11.5 11,9 14.5,8.5" fill="#FFD166" stroke="${INK}" stroke-width="1.4"/>`,
+  prism_lens: `
+    <circle cx="16" cy="16" r="14" fill="#FCE7F3" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M4 17l7-2M21 13l7-3M21 16l7 1M21 19l6 4" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+    <polygon points="16,6 24,23 8,23" fill="#F472B6" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="16,11 20,21 12,21" fill="#BAE6FD" stroke="${INK}" stroke-width="1.4"/>`,
+  frostbite_core: `
+    <circle cx="16" cy="16" r="14" fill="#E0F2FE" stroke="${INK}" stroke-width="1.6"/>
+    <polygon points="16,5 23,12 20,24 12,24 9,12" fill="#38BDF8" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="16,8 20,13 18,21 14,21 12,13" fill="#BAE6FD"/>
+    <circle cx="14.5" cy="12" r="1.6" fill="#FFFFFF"/>`,
+  wildfire_wick: `
+    <circle cx="16" cy="16" r="14" fill="#FEE2E2" stroke="${INK}" stroke-width="1.6"/>
+    <rect x="11" y="15" width="10" height="11" rx="2" fill="#FB7185" stroke="${INK}" stroke-width="2"/>
+    <path d="M16 5c2.5 3.5 5 5.5 5 8.5a5 5 0 1 1-10 0c0-2.5 1.8-4.5 5-8.5Z" fill="#FF6B35" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M16 10c1.2 1.5 2.2 2.5 2.2 4a2.2 2.2 0 1 1-4.4 0c0-1.4 1-2.5 2.2-4Z" fill="#FDE047"/>`,
+  turbo_boots: `
+    <circle cx="16" cy="16" r="14" fill="#DBEAFE" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M9 22h14l2-4-6-1.5L17 9H10v9l-1 4Z" fill="#38BDF8" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M7 13l5-2-3 4 4 1-6 1" fill="#FFD166" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`,
+  vampiric_fang: `
+    <circle cx="16" cy="16" r="14" fill="#FFE4E6" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M8 9h16l-2 4-3 10-3-8-3 8-3-10-2-4Z" fill="#FFFDF7" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="8" y="7" width="16" height="4" rx="1.5" fill="#BE123C" stroke="${INK}" stroke-width="1.8"/>
+    <circle cx="19" cy="23" r="1.8" fill="#FF4D6D"/>`,
+  echo_drum: `
+    <circle cx="16" cy="16" r="14" fill="#F3E8FF" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M7 12v9c0 2.5 4 4 9 4s9-1.5 9-4v-9" fill="#A855F7" stroke="${INK}" stroke-width="2"/>
+    <ellipse cx="16" cy="12" rx="9" ry="4" fill="#FFD166" stroke="${INK}" stroke-width="2"/>
+    <path d="M9 17l7 3 7-3" stroke="#FEF08A" stroke-width="1.8" stroke-linecap="round"/>`,
+  twin_banner: `
+    <circle cx="16" cy="16" r="14" fill="#FCE7F3" stroke="${INK}" stroke-width="1.6"/>
+    <path d="M9 7v19M9 8h12l-2.5 4 2.5 4H9" fill="#FF4D6D" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M14 11v15M14 12h11l-2 3.5 2 3.5H14" fill="#FFD166" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>`,
+  giants_biscuit: `
+    <circle cx="16" cy="16" r="14" fill="#FFEDD5" stroke="${INK}" stroke-width="1.6"/>
+    <circle cx="16" cy="16" r="10" fill="#F59E0B" stroke="${INK}" stroke-width="2"/>
+    <circle cx="13" cy="13" r="1.8" fill="#78350F"/>
+    <circle cx="19.5" cy="12.5" r="1.5" fill="#78350F"/>
+    <circle cx="14.5" cy="19.5" r="1.9" fill="#78350F"/>
+    <circle cx="19.5" cy="18.5" r="1.4" fill="#78350F"/>`,
+  golden_piggy: `
+    <circle cx="16" cy="16" r="14" fill="#FEF3C7" stroke="${INK}" stroke-width="1.6"/>
+    <ellipse cx="16" cy="17.5" rx="9.5" ry="7.5" fill="#FFD166" stroke="${INK}" stroke-width="2"/>
+    <circle cx="24" cy="17.5" r="2.6" fill="#FBBF24" stroke="${INK}" stroke-width="1.8"/>
+    <rect x="13" y="9" width="6" height="2.4" rx="1" fill="${INK}"/>
+    <circle cx="20" cy="15.5" r="1.4" fill="${INK}"/>
+    <ellipse cx="18.5" cy="18.5" rx="1.8" ry="1.1" fill="#FF8FAB"/>`,
 };
 
-export function relicIcon(id: string, size = 22): string {
-  return wrap(RELIC_SVGS[id] ?? ICONS.star, size);
+export function relicIcon(id: string, size = 28): string {
+  return wrapItem(RELIC_SVGS[id] ?? RELIC_SVGS.golden_piggy, size);
 }

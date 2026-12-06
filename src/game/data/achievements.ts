@@ -15,7 +15,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'boss_slayer_1',
     title: 'Kurbağa Avcısı',
-    description: '5. Dalga Bossu Kral Kurbağa’yı alt et.',
+    description: '5. Dalga Bossu Kral Boğa Kurbağa’yı alt et.',
     rewardText: 'Kilit Açar: Oyuncakçı & Arıcı',
   },
   {
@@ -47,17 +47,17 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'cove_conqueror',
     title: 'Bahçe Fatihi',
-    description: '10. Dalga Bossu Korsan Yengeç Paşa’yı alt et.',
+    description: '10. Dalga Bossu Dev Kerevit Paşa’yı alt et.',
   },
   {
     id: 'canyon_tamer',
     title: 'Piknik Terbiyecisi',
-    description: '15. Dalga Bossu Dev Piknik Tırtılı’nı alt et.',
+    description: '15. Dalga Bossu Dev Yılanbalığı’nı alt et.',
   },
   {
     id: 'citadel_victor',
     title: 'Mutfak Şampiyonu',
-    description: '20. Dalga Final Bossu Kraliçe Pisi Miyav’ı yenip oyunu bitir!',
+    description: '20. Dalga Final Bossu Büyük Balıkçıl Kraliçe’yi yenip oyunu bitir!',
   },
   {
     id: 'storm_veteran',

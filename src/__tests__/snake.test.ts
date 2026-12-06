@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARENA, SEGMENT_SPACING, TRAIL_SAMPLE_STEP } from '../game/constants';
 import { dist } from '../game/rng';
+import { spawnEnemy, updateEncircleWhirlpool } from '../game/simulation/combat';
 import { createInitialRunState } from '../game/simulation/engine';
 import { createHeroInstance } from '../game/simulation/shop';
 import { initSnakePositions, updateSnakeMovement } from '../game/simulation/snake';
@@ -143,5 +144,30 @@ describe('Snake Kinematics', () => {
     // Trail stays smooth and squad[2] remains ~SEGMENT_SPACING behind squad[1]
     const d12 = dist(state.squad[1].x, state.squad[1].y, state.squad[2].x, state.squad[2].y);
     expect(Math.abs(d12 - SEGMENT_SPACING)).toBeLessThan(3);
+  });
+
+  it('triggers Gölet Girdabı (whirlpool) when steering a closed loop around an enemy', () => {
+    const state = createInitialRunState('meadow_scouts');
+    state.headAngle = 0;
+    state.trail = initSnakePositions(state.squad, 500, 310, 0);
+
+    // Center of a full right-turn circle from (500, 310) moving east at 158 px/s, turn 3.55 rad/s
+    // Turning radius R = 158 / 3.55 ≈ 44.5px -> center ≈ (500, 355)
+    const enemy = spawnEnemy(state, 'slime_hopper', 500, 355, 2, 1, 0);
+    const startHp = enemy.hp;
+
+    const turnInput: InputState = { ...idleInput, right: true };
+    let capturedTotal = 0;
+    for (let s = 0; s < 120; s++) {
+      updateSnakeMovement(state, turnInput, 1 / 60);
+      capturedTotal += updateEncircleWhirlpool(state);
+      if (capturedTotal > 0) break;
+    }
+
+    expect(capturedTotal).toBe(1);
+    expect(enemy.hp).toBeLessThan(startHp);
+    expect(state.whirlpools.length).toBe(1);
+    expect(state.lassoCooldown).toBeGreaterThan(0);
+    expect(state.ultCharge).toBeGreaterThan(0);
   });
 });

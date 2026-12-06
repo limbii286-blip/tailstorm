@@ -184,6 +184,57 @@ export function renderGame(
     ctx.restore();
   }
 
+  // 2.5 Active Water-Wake Lasso & Whirlpool Vortexes (Gölet Girdabı)
+  if (state.phase === 'wave' && state.trail.length > 10) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(state.trail[0].x, state.trail[0].y);
+    for (let i = 2; i < state.trail.length; i += 2) {
+      ctx.lineTo(state.trail[i].x, state.trail[i].y);
+    }
+    ctx.strokeStyle =
+      state.lassoCooldown > 0 ? 'rgba(148, 163, 184, 0.22)' : 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([8, 9]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  for (const wp of state.whirlpools) {
+    const t = Math.max(0, wp.timer / wp.maxTimer);
+    ctx.save();
+    // Captured pond loop polygon flash
+    if (wp.polygon.length >= 3) {
+      ctx.beginPath();
+      ctx.moveTo(wp.polygon[0].x, wp.polygon[0].y);
+      for (let i = 1; i < wp.polygon.length; i++) {
+        ctx.lineTo(wp.polygon[i].x, wp.polygon[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = `rgba(56, 189, 248, ${0.26 * t})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * t})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Rotating water vortex arms at center
+    ctx.translate(wp.x, wp.y);
+    ctx.rotate(time * 9);
+    for (let arm = 0; arm < 4; arm++) {
+      const a = (arm / 4) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, wp.radius * (0.25 + (1 - t) * 0.55), a, a + 1.1);
+      ctx.strokeStyle = `rgba(14, 165, 233, ${0.85 * t})`;
+      ctx.lineWidth = 5 * t + 1.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   // 3. Duckling Caravan Water-Wake & Sunny Golden Ribbon
   const aliveHeroes = state.squad.filter((h) => h.alive);
   if (aliveHeroes.length >= 2) {

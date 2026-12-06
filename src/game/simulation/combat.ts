@@ -9,8 +9,8 @@ import { ENEMIES } from '../data/enemies';
 import { getHeroDef, getHeroTierMultipliers } from '../data/heroes';
 import { computeSynergies, getDominantSynergy, getSynergyTier, SYNERGIES } from '../data/synergies';
 import { getWaveDef } from '../data/waves';
-import { angleDiff, clamp, dist, distSq, normalizeAngle, randRange } from '../rng';
-import { sampleTrailAtDistance } from './snake';
+import { angleDiff, clamp, dist, distSq, lerp, normalizeAngle, randRange } from '../rng';
+import { detectClosedTrailLoop, pointInPolygon, sampleTrailAtDistance } from './snake';
 import type {
   ActiveSynergy,
   ArenaPillar,
@@ -162,8 +162,8 @@ export function spawnEnemy(
     radius: rad,
     hp,
     maxHp: hp,
-    speed: def.speed * speedScale * eliteSpd,
-    contactDamage: Math.round(def.contactDamage * (1 + (state.wave - 1) * 0.04) * eliteDmg),
+    speed: def.speed * speedScale * eliteSpd * 1.1,
+    contactDamage: Math.round(def.contactDamage * (1 + (state.wave - 1) * 0.065) * eliteDmg),
     spawnDelay,
     flashTimer: 0,
     burnTimer: 0,
@@ -1565,7 +1565,19 @@ function updateEnemyBehavior(
   const bulletDmg = Math.round(11 + state.wave * 0.8);
 
   switch (e.kind) {
-    case 'slime_hopper':
+    case 'slime_hopper': {
+      // Sinsi Kurbağa: rhythmic burst-hop movement with slight lead
+      const hopMult = Math.sin(state.waveElapsed * 5.2 + e.uid) > 0.15 ? 1.55 : 0.45;
+      const leadAng = Math.atan2(
+        targetHero.y + Math.sin(state.headAngle) * 26 - e.y,
+        targetHero.x + Math.cos(state.headAngle) * 26 - e.x,
+      );
+      e.angle = leadAng;
+      e.x += Math.cos(leadAng) * spd * hopMult * dt;
+      e.y += Math.sin(leadAng) * spd * hopMult * dt;
+      break;
+    }
+
     case 'splitter_slime':
     case 'shield_crab': {
       e.angle = toTargetAng;
@@ -1576,36 +1588,55 @@ function updateEnemyBehavior(
 
     case 'spore_puffer': {
       const d = dist(e.x, e.y, targetHero.x, targetHero.y);
-      if (d > 160) {
+      if (d > 175) {
         e.x += Math.cos(toTargetAng) * spd * dt;
         e.y += Math.sin(toTargetAng) * spd * dt;
+      } else {
+        const strafe = toTargetAng + (e.uid % 2 === 0 ? 1.15 : -1.15);
+        e.x += Math.cos(strafe) * spd * 0.72 * dt;
+        e.y += Math.sin(strafe) * spd * 0.72 * dt;
       }
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 2.8;
-        for (let k = 0; k < 4; k++) {
-          fireEnemyBullet(state, e.x, e.y, (k / 4) * Math.PI * 2 + e.angle, 145, bulletDmg);
+        e.aiTimer = 2.1;
+        for (let k = 0; k < 6; k++) {
+          fireEnemyBullet(state, e.x, e.y, (k / 6) * Math.PI * 2 + e.angle, 175, bulletDmg);
         }
-        e.angle += 0.4;
+        e.angle += 0.45;
       }
       break;
     }
 
     case 'hex_turret': {
-      e.angle += dt * 1.4;
+      e.angle += dt * 1.6;
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 2.4;
-        for (let k = 0; k < 5; k++) {
-          fireEnemyBullet(
-            state,
-            e.x,
-            e.y,
-            toTargetAng + (k - 2) * 0.25,
-            165,
-            bulletDmg,
-            'enemy_star',
-          );
+        e.aiTimer = 1.85;
+        e.phase2 = !e.phase2;
+        if (e.phase2) {
+          for (let k = 0; k < 5; k++) {
+            fireEnemyBullet(
+              state,
+              e.x,
+              e.y,
+              toTargetAng + (k - 2) * 0.24,
+              190,
+              bulletDmg,
+              'enemy_star',
+            );
+          }
+        } else {
+          for (let k = 0; k < 8; k++) {
+            fireEnemyBullet(
+              state,
+              e.x,
+              e.y,
+              (k / 8) * Math.PI * 2 + e.angle,
+              170,
+              bulletDmg,
+              'enemy_star',
+            );
+          }
         }
       }
       break;
@@ -1617,22 +1648,24 @@ function updateEnemyBehavior(
         e.x += Math.cos(toTargetAng) * spd * dt;
         e.y += Math.sin(toTargetAng) * spd * dt;
         e.angle = toTargetAng;
-        if (e.aiTimer <= 0 && dist(e.x, e.y, targetHero.x, targetHero.y) < 280) {
+        if (e.aiTimer <= 0 && dist(e.x, e.y, targetHero.x, targetHero.y) < 300) {
           e.aiState = 'windup';
-          e.aiTimer = 0.65;
-          e.aimAngle = toTargetAng;
+          e.aiTimer = 0.52;
+          const predX = targetHero.x + Math.cos(state.headAngle) * 48;
+          const predY = targetHero.y + Math.sin(state.headAngle) * 48;
+          e.aimAngle = Math.atan2(predY - e.y, predX - e.x);
         }
       } else if (e.aiState === 'windup') {
         if (e.aiTimer <= 0) {
           e.aiState = 'dash';
-          e.aiTimer = 0.48;
+          e.aiTimer = 0.45;
         }
       } else if (e.aiState === 'dash') {
-        e.x += Math.cos(e.aimAngle) * spd * 3.4 * dt;
-        e.y += Math.sin(e.aimAngle) * spd * 3.4 * dt;
+        e.x += Math.cos(e.aimAngle) * spd * 3.8 * dt;
+        e.y += Math.sin(e.aimAngle) * spd * 3.8 * dt;
         if (e.aiTimer <= 0) {
           e.aiState = 'chase';
-          e.aiTimer = 2.1;
+          e.aiTimer = 1.65;
         }
       }
       break;
@@ -1677,18 +1710,34 @@ function updateEnemyBehavior(
       e.y += Math.sin(strafe) * spd * dt;
       e.aiTimer -= dt;
       if (e.aiTimer <= 0) {
-        e.aiTimer = 2.2;
+        e.aiTimer = 1.75;
+        e.phase2 = !e.phase2;
         for (let k = -1; k <= 1; k++) {
           fireEnemyBullet(
             state,
             e.x,
             e.y,
             toTargetAng + k * 0.22,
-            195,
+            220,
             bulletDmg,
             'enemy_star',
             8,
           );
+        }
+        if (e.phase2) {
+          state.zones.push({
+            uid: state.nextUid++,
+            fromPlayer: false,
+            kind: 'lava_pool',
+            x: e.x,
+            y: e.y,
+            radius: 34,
+            damage: Math.round(bulletDmg * 0.9),
+            timer: 0,
+            duration: 2.8,
+            triggered: false,
+            color: '#A78BFA',
+          });
         }
       }
       break;
@@ -1707,7 +1756,7 @@ function updateEnemyBehavior(
         if (e.aiTimer <= 0) {
           if (Math.random() < 0.55) {
             e.aiState = 'windup';
-            e.aiTimer = e.enraged ? 0.65 : 0.85;
+            e.aiTimer = e.enraged ? 0.56 : 0.72;
             e.targetX = targetHero.x;
             e.targetY = targetHero.y;
             state.zones.push({
@@ -1724,9 +1773,9 @@ function updateEnemyBehavior(
               color: '#FF4757',
             });
           } else {
-            e.aiTimer = e.enraged ? 1.65 : 2.0;
-            for (let k = 0; k < 12; k++) {
-              fireEnemyBullet(state, e.x, e.y, (k / 12) * Math.PI * 2, 175, 15);
+            e.aiTimer = e.enraged ? 1.45 : 1.8;
+            for (let k = 0; k < 14; k++) {
+              fireEnemyBullet(state, e.x, e.y, (k / 14) * Math.PI * 2, 195, 16);
             }
           }
         }
@@ -2856,4 +2905,92 @@ export function triggerSynergyUlt(
   }
   state.ultCharge = 0;
   return true;
+}
+
+/**
+ * Gölet Girdabı (Encircle / Lasso):
+ * Detects when the player closes a loop around pond enemies with their water-wake,
+ * pulling them inward, dealing heavy AoE damage, dropping gold, and charging Ult.
+ */
+export function updateEncircleWhirlpool(
+  state: RunState,
+  callbacks?: CombatCallbacks,
+): number {
+  if (state.lassoCooldown > 0) return 0;
+  const loop = detectClosedTrailLoop(state.trail);
+  if (!loop) return 0;
+
+  const captured = state.enemies.filter(
+    (e) => e.spawnDelay <= 0 && e.hp > 0 && pointInPolygon(e.x, e.y, loop.polygon),
+  );
+  if (captured.length === 0) return 0;
+
+  state.lassoCooldown = 1.45;
+  const sourceHero = state.squad.find((h) => h.alive) ?? state.squad[0];
+  const synergies = computeSynergies(state.squad);
+  const baseDmg = Math.round((42 + state.wave * 9) * (1 + (captured.length - 1) * 0.25));
+  const isSuper = captured.length >= 3;
+
+  for (const e of captured) {
+    e.x = clamp(lerp(e.x, loop.cx, 0.4), ARENA.x + 24, ARENA.x + ARENA.w - 24);
+    e.y = clamp(lerp(e.y, loop.cy, 0.4), ARENA.y + 24, ARENA.y + ARENA.h - 24);
+    e.chillTimer = Math.max(e.chillTimer, 1.5);
+    damageEnemy(state, e, baseDmg, synergies, {
+      ownerHeroUid: sourceHero?.uid,
+      isCrit: isSuper,
+      applyChill: true,
+      callbacks,
+    });
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: 'gold',
+      x: e.x,
+      y: e.y,
+      vx: randRange(-40, 40),
+      vy: randRange(-40, 40),
+      value: 1,
+      life: 12,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  if (isSuper) {
+    state.pickups.push({
+      uid: state.nextUid++,
+      kind: 'gold',
+      x: loop.cx,
+      y: loop.cy,
+      vx: 0,
+      vy: -25,
+      value: 2,
+      life: 12,
+      bobPhase: 0,
+    });
+  }
+
+  state.ultCharge = Math.min(100, state.ultCharge + 14 + (captured.length - 1) * 5);
+  state.whirlpools.push({
+    x: loop.cx,
+    y: loop.cy,
+    radius: loop.radius,
+    timer: 0.72,
+    maxTimer: 0.72,
+    count: captured.length,
+    polygon: loop.polygon,
+  });
+
+  state.cameraShake = Math.max(state.cameraShake, 8.5);
+  state.hitstopTimer = Math.max(state.hitstopTimer, 0.04);
+  spawnRingParticle(state, loop.cx, loop.cy, '#38BDF8', loop.radius, 0.45);
+  spawnParticles(state, loop.cx, loop.cy, '#38BDF8', 18, 175, 5, 0.45);
+  spawnFloatingText(
+    state,
+    loop.cx,
+    loop.cy - 18,
+    isSuper ? `SÜPER GİRDAP x${captured.length}!` : `GİRDAP! x${captured.length}`,
+    '#38BDF8',
+    1.35,
+  );
+  callbacks?.onHit?.(true);
+  return captured.length;
 }

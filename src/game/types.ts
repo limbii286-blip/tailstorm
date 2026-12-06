@@ -420,6 +420,16 @@ export interface CrossroadsOption {
   accent: string;
 }
 
+export interface WhirlpoolEffect {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+  count: number;
+  polygon: TrailPoint[];
+}
+
 export interface RunState {
   phase: GamePhase;
   paused: boolean;
@@ -450,6 +460,7 @@ export interface RunState {
   ultFlashTimer: number;
   perfectDashTimer: number;
   perfectDashCooldown: number;
+  lassoCooldown: number;
 
   relics: string[];
   shopSlots: ShopSlot[];
@@ -461,6 +472,7 @@ export interface RunState {
   summons: SummonInstance[];
   arenaSpots: ArenaSpot[];
   pillars: ArenaPillar[];
+  whirlpools: WhirlpoolEffect[];
   projectiles: Projectile[];
   zones: HazardZone[];
   pickups: Pickup[];

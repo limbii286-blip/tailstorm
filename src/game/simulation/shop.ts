@@ -31,6 +31,7 @@ export function computeHeroMaxHp(
   else if (vanguardTier === 4) hpMult *= 1.45;
 
   if (state.relics.includes('giants_biscuit')) hpMult *= 1.25;
+  if (state.relics.includes('honey_pot')) hpMult *= 1.15;
   if (isHead && state.relics.includes('headstrong_crown')) hpMult *= 1.35;
 
   return Math.round(def.baseHp * hpMult);
@@ -318,15 +319,9 @@ export function computeWaveRewardGold(state: RunState): number {
 }
 
 export function applyBetweenWaveHealing(state: RunState): void {
-  const hasHoney = state.relics.includes('honey_pot');
   for (const hero of state.squad) {
-    if (!hero.alive) {
-      hero.alive = true;
-      hero.hp = Math.max(1, Math.round(hero.maxHp * (hasHoney ? 0.5 : 0.25)));
-    } else {
-      const healPct = hasHoney ? 0.28 : 0.1;
-      hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * healPct));
-    }
+    hero.alive = true;
+    hero.hp = hero.maxHp;
     hero.flashTimer = 0;
     hero.hasShield = false;
   }

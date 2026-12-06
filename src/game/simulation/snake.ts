@@ -350,8 +350,8 @@ export function updateSnakeMovement(
     }
   }
 
-  // Trim excess trail
-  const maxTrailDist = (state.squad.length + 2) * SEGMENT_SPACING + 60;
+  // Trim excess trail (keep at least 480px of water-wake so players can lasso enemies)
+  const maxTrailDist = Math.max(480, (state.squad.length + 2) * SEGMENT_SPACING + 80);
   let totalDist = 0;
   let cutIndex = state.trail.length;
   for (let i = 0; i < state.trail.length - 1; i++) {
@@ -371,4 +371,72 @@ export function updateSnakeMovement(
   }
 
   positionSquadAlongTrail(state.squad, state.trail, state.headAngle);
+}
+
+/**
+ * Ray-casting point-in-polygon check for whirlpool encircling.
+ */
+export function pointInPolygon(px: number, py: number, poly: readonly TrailPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 0.00001) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Detects if the head has closed a meaningful loop with its recent water-wake trail.
+ */
+export function detectClosedTrailLoop(
+  trail: readonly TrailPoint[],
+): { polygon: TrailPoint[]; cx: number; cy: number; area: number; radius: number } | null {
+  if (trail.length < 28) return null;
+  const head = trail[0];
+
+  let matchIdx = -1;
+  for (let i = 26; i < trail.length; i++) {
+    if (dist(head.x, head.y, trail[i].x, trail[i].y) <= 24) {
+      matchIdx = i;
+      break;
+    }
+  }
+  if (matchIdx === -1) return null;
+
+  const poly: TrailPoint[] = [];
+  for (let k = 0; k <= matchIdx; k += 3) {
+    poly.push({ x: trail[k].x, y: trail[k].y });
+  }
+  const lastPt = trail[matchIdx];
+  const tailPoly = poly[poly.length - 1];
+  if (!tailPoly || dist(tailPoly.x, tailPoly.y, lastPt.x, lastPt.y) > 2) {
+    poly.push({ x: lastPt.x, y: lastPt.y });
+  }
+  if (poly.length < 6) return null;
+
+  let signedArea = 0;
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p0 = poly[i];
+    const p1 = poly[(i + 1) % poly.length];
+    signedArea += p0.x * p1.y - p1.x * p0.y;
+    sumX += p0.x;
+    sumY += p0.y;
+  }
+  const area = Math.abs(signedArea) * 0.5;
+  if (area < 2400) return null;
+
+  return {
+    polygon: poly,
+    cx: sumX / poly.length,
+    cy: sumY / poly.length,
+    area,
+    radius: clamp(Math.sqrt(area / Math.PI), 48, 155),
+  };
 }

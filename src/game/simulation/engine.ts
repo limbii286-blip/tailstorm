@@ -14,6 +14,7 @@ import {
   spawnRingParticle,
   triggerSynergyUlt,
   updateArenaSpots,
+  updateEncircleWhirlpool,
   updateEnemies,
   updateHeroesCombat,
   updatePickups,
@@ -30,7 +31,6 @@ import {
   createHeroInstance,
   refreshSquadStats,
   rollHeroShop,
-  rollRelicDraftOptions,
   rollRelicShop,
 } from './shop';
 import { initSnakePositions, updateSnakeMovement } from './snake';
@@ -127,6 +127,7 @@ export function createInitialRunState(
     ultFlashTimer: 0,
     perfectDashTimer: 0,
     perfectDashCooldown: 0,
+    lassoCooldown: 0,
 
     relics: [],
     shopSlots: [],
@@ -138,6 +139,7 @@ export function createInitialRunState(
     summons: [],
     arenaSpots: [],
     pillars: [],
+    whirlpools: [],
     projectiles: [],
     zones: [],
     pickups: [],
@@ -257,6 +259,8 @@ export class GameEngine {
     this.state.combo = 0;
     this.state.comboTimer = 0;
     this.state.dashGhosts = [];
+    this.state.lassoCooldown = 0;
+    this.state.whirlpools = [];
 
     if (waveDef.isBossWave && waveDef.bossKind) {
       this.state.bossBannerTimer = 2.4;
@@ -266,7 +270,13 @@ export class GameEngine {
       this.state.bossBannerName = '';
     }
 
-    // Center snake cleanly
+    // Ensure full squad health & center snake cleanly
+    for (const hero of this.state.squad) {
+      hero.alive = true;
+      hero.hp = hero.maxHp;
+      hero.flashTimer = 0;
+      hero.hasShield = false;
+    }
     this.state.headAngle = 0;
     this.state.trail = initSnakePositions(
       this.state.squad,
@@ -427,6 +437,16 @@ export class GameEngine {
     });
 
     if (this.state.phase === 'wave') {
+      if (this.state.lassoCooldown > 0) {
+        this.state.lassoCooldown = Math.max(0, this.state.lassoCooldown - dt);
+      }
+      for (let i = this.state.whirlpools.length - 1; i >= 0; i--) {
+        this.state.whirlpools[i].timer -= dt;
+        if (this.state.whirlpools[i].timer <= 0) {
+          this.state.whirlpools.splice(i, 1);
+        }
+      }
+      updateEncircleWhirlpool(this.state, this.callbacks);
       if (input.ultPressed) {
         triggerSynergyUlt(this.state, this.callbacks);
       }
@@ -520,47 +540,11 @@ export class GameEngine {
 
     savePersistentData(this.persistent);
 
-    // Boss waves (5, 10, 15, or 25/30... in endless) trigger free Relic Draft first
+    // Grant boss bonus gold directly instead of interrupting with modal drafts
     const waveDef = getWaveDef(this.state.wave);
     if (waveDef.isBossWave) {
-      const options = rollRelicDraftOptions(this.state.relics, 3);
-      if (options.length > 0) {
-        this.state.relicDraftOptions = options;
-        this.state.phase = 'relic_draft';
-        this.saveActiveRun();
-        this.checkAchievements();
-        this.callbacks.onStateChange?.();
-        return;
-      }
-    }
-
-    // Crossroads event after Waves 3, 7, 12, 17
-    if ([3, 7, 12, 17].includes(this.state.wave)) {
-      this.state.crossroadsOptions = [
-        {
-          id: 'elite_rush',
-          title: 'Elit Baskın',
-          subtitle: '+6 Altın & +1 Ücretsiz Yenileme kazan, ancak sonraki dalgada daha fazla Elit gelir!',
-          accent: '#FF3B6B',
-        },
-        {
-          id: 'heal_spring',
-          title: 'Şifa Pınarı',
-          subtitle: 'Düşenleri dirilt ve tüm takıma ücretsiz +%50 Maks Can iyileşmesi sağla.',
-          accent: '#00D4C8',
-        },
-        {
-          id: 'smuggler',
-          title: 'Kaçakçı Pazarı',
-          subtitle: 'Ücretsiz +1 Dükkan Seviyesi (Sv.5 ise +5 Altın) ve +1 Ücretsiz Yenileme.',
-          accent: '#FFD60A',
-        },
-      ];
-      this.state.phase = 'crossroads';
-      this.saveActiveRun();
-      this.checkAchievements();
-      this.callbacks.onStateChange?.();
-      return;
+      this.state.gold += 6;
+      this.state.stats.goldEarned += 6;
     }
 
     this.openShop();
@@ -605,7 +589,7 @@ export class GameEngine {
     }
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
     this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
-    this.state.relicShopSlots = rollRelicShop(this.state.relics, 2);
+    this.state.relicShopSlots = rollRelicShop(this.state.relics, 3);
     this.saveActiveRun();
     this.checkAchievements();
     this.callbacks.onStateChange?.();

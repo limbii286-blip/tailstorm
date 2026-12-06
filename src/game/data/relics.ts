@@ -47,7 +47,7 @@ export const RELICS: RelicDef[] = [
     icon: '🍯',
     cost: 5,
     color: '#F97316',
-    description: 'Dalgalar arası takımı %25 daha fazla iyileştirir & düşenleri canlandırır.',
+    description: 'Dalga başında tüm yavrulara koruyucu bal kalkanı (+%15 Maks Can) verir.',
   },
   {
     id: 'static_ribbon',

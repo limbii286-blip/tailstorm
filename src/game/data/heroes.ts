@@ -237,7 +237,7 @@ export const HEROES: HeroDef[] = [
   },
   {
     id: 'wraith',
-    name: 'Çarşaflı Hayalet',
+    name: 'Hayalet Yavru',
     title: 'Böö! Yavrusu',
     traits: ['shadow', 'arcane'],
     cost: 4,

@@ -62,20 +62,22 @@ describe('Waves, Hero Attacks & Bosses', () => {
     expect(target.hp).toBeLessThan(target.maxHp);
   });
 
-  it('transitions to relic_draft after boss wave 5 and victory after wave 20', () => {
+  it('transitions directly to shop with +6g bonus after boss wave 5 and victory after wave 20', () => {
     const engine = new GameEngine();
     engine.startRun('meadow_scouts');
 
-    // Wave 5 boss clear -> relic_draft
+    // Wave 5 boss clear -> direct to shop with 3 item slots & +6g boss bonus
     engine.startWave(5);
+    const goldBefore = engine.state.gold;
     engine.state.pendingGroups = [];
     engine.state.enemies = [];
     engine.update(0.016, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
     expect(engine.state.phase).toBe('wave_clear');
     engine.state.waveClearTimer = 0.01;
     engine.update(0.02, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
-    expect(engine.state.phase).toBe('relic_draft');
-    expect(engine.state.relicDraftOptions).toHaveLength(3);
+    expect(engine.state.phase).toBe('shop');
+    expect(engine.state.relicShopSlots).toHaveLength(3);
+    expect(engine.state.gold).toBeGreaterThanOrEqual(goldBefore + 6);
 
     // Wave 20 boss clear -> victory
     engine.startWave(20);
@@ -110,26 +112,25 @@ describe('Waves, Hero Attacks & Bosses', () => {
     expect(eliteSlime.maxHp).toBeGreaterThan(normalSlime.maxHp * 1.9);
   });
 
-  it('triggers crossroads after wave 3 and scales difficulty on Firtina III', () => {
+  it('goes directly to shop with full squad heal after wave 3 and scales difficulty on Firtina III', () => {
     const engine = new GameEngine();
     engine.startRun('meadow_scouts', 3);
     expect(engine.state.difficulty).toBe(3);
 
     engine.startWave(3);
+    engine.state.squad[0].hp = 10;
+    engine.state.squad[1].alive = false;
+    engine.state.squad[1].hp = 0;
     engine.state.pendingGroups = [];
     engine.state.enemies = [];
     engine.update(0.016, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
     engine.state.waveClearTimer = 0.01;
     engine.update(0.02, { left: false, right: false, dashPressed: false, mouseX: 0, mouseY: 0, mouseActive: false });
 
-    expect(engine.state.phase).toBe('crossroads');
-    expect(engine.state.crossroadsOptions).toHaveLength(3);
-
-    const goldBefore = engine.state.gold;
-    engine.chooseCrossroads('elite_rush');
     expect(engine.state.phase).toBe('shop');
-    expect(engine.state.gold).toBe(goldBefore + 6);
-    expect(engine.state.nextWaveEliteBoost).toBe(true);
+    expect(engine.state.squad[0].hp).toBe(engine.state.squad[0].maxHp);
+    expect(engine.state.squad[1].alive).toBe(true);
+    expect(engine.state.squad[1].hp).toBe(engine.state.squad[1].maxHp);
   });
 
   it('activates biome arena spots and unlocks pure roguelike achievements', () => {
