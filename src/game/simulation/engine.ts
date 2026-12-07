@@ -106,6 +106,7 @@ export function createInitialRunState(
     score: 0,
     gold: 6,
     shopLevel: 1,
+    shopLocked: false,
     rerollCost: 2,
     freeRerolls: 0,
     healCost: 3,
@@ -588,8 +589,12 @@ export class GameEngine {
       this.state.shopLevel = minLevelByWave;
     }
     this.state.freeRerolls = this.state.relics.includes('lucky_clover') ? 1 : 0;
-    this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
-    this.state.relicShopSlots = rollRelicShop(this.state.relics, 3);
+    if (this.state.shopLocked && this.state.shopSlots.length > 0) {
+      this.state.shopLocked = false;
+    } else {
+      this.state.shopSlots = rollHeroShop(this.state.shopLevel, this.state.shopSlots);
+      this.state.relicShopSlots = rollRelicShop(this.state.relics, 3);
+    }
     this.saveActiveRun();
     this.checkAchievements();
     this.callbacks.onStateChange?.();
@@ -609,6 +614,7 @@ export class GameEngine {
         score: s.score,
         gold: s.gold,
         shopLevel: s.shopLevel,
+        shopLocked: s.shopLocked,
         freeRerolls: s.freeRerolls,
         healedThisShop: s.healedThisShop,
         nextWaveEliteBoost: s.nextWaveEliteBoost,
@@ -668,6 +674,7 @@ export class GameEngine {
       s.score = snap.score ?? 0;
       s.gold = snap.gold ?? 6;
       s.shopLevel = snap.shopLevel ?? 1;
+      s.shopLocked = Boolean(snap.shopLocked);
       s.freeRerolls = snap.freeRerolls ?? 0;
       s.healedThisShop = Boolean(snap.healedThisShop);
       s.nextWaveEliteBoost = Boolean(snap.nextWaveEliteBoost);

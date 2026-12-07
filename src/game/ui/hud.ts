@@ -92,6 +92,7 @@ export class GameHud {
       s.wave,
       s.difficulty,
       s.shopLevel,
+      s.shopLocked,
       s.gold,
       s.combo >= 3 ? s.combo : 0,
       s.healedThisShop,
@@ -468,6 +469,9 @@ export class GameHud {
                 <span class="pill pill-gold" data-inspect="<strong>Altın & Faiz:</strong> Biriktirdiğin her 10 Altın için dalga sonunda +1 faiz kazanırsın (20g→+2 ... 50g→+5 maks).">${svgIcon('coin', 13)} ${s.gold}${baseInterest > 0 ? ` (+${baseInterest} Faiz)` : ''}</span>
               </div>
               <div class="hud-group">
+                <button class="btn btn-sm ${s.shopLocked ? 'btn-locked' : ''}" id="btn-lock-shop" data-inspect="<strong>Pazarı Kilitle:</strong> Kilitliyken tüm dükkan ve eşya pazarı sonraki dalga sonrasında da aynen korunur.">
+                  ${svgIcon(s.shopLocked ? 'lock' : 'unlock', 13)} ${s.shopLocked ? 'KİLİTLİ' : 'Kilitle'}
+                </button>
                 <button class="btn btn-sm btn-jade" id="btn-reroll" ${s.freeRerolls > 0 || s.gold >= s.rerollCost ? '' : 'disabled'} data-inspect="<strong>Yenile:</strong> Kilitli olmayan dükkan kartlarını değiştirir.">
                   ${svgIcon('dice', 13)} ${s.freeRerolls > 0 ? 'ÜCRETSİZ' : `${s.rerollCost}g`}
                 </button>
@@ -477,7 +481,7 @@ export class GameHud {
               </div>
             </div>
 
-            <div class="snkrx-cards-grid">
+            <div class="snkrx-cards-grid ${s.shopLocked ? 'shop-locked' : ''}">
               ${s.shopSlots
                 .map((slot, idx) => {
                   if (!slot.heroId || slot.sold) {
@@ -529,7 +533,7 @@ export class GameHud {
                 <span class="snkrx-label" style="font-size:12.5px;">${svgIcon('treasure', 14)} EŞYA PAZARI</span>
                 <span class="snkrx-sublabel">ÇANTAN (${s.relics.length})</span>
               </div>
-              <div class="item-market-grid">
+              <div class="item-market-grid ${s.shopLocked ? 'shop-locked' : ''}">
                 ${s.relicShopSlots
                   .map((slot, idx) => {
                     if (!slot.relicId || slot.sold) {
@@ -756,6 +760,12 @@ export class GameHud {
         this.render(true);
       };
     });
+
+    this.root.querySelector<HTMLButtonElement>('#btn-lock-shop')!.onclick = () => {
+      s.shopLocked = !s.shopLocked;
+      this.engine.saveActiveRun();
+      this.render(true);
+    };
 
     this.root.querySelector<HTMLButtonElement>('#btn-reroll')!.onclick = () => {
       if (rerollShop(s)) {

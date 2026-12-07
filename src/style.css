@@ -703,6 +703,18 @@ body {
 .cost-chip.c4 { background: #bae6fd; }
 .cost-chip.c5 { background: #fde047; }
 
+.btn.btn-locked {
+  background: var(--gold-bright);
+  color: var(--ink);
+}
+
+.snkrx-cards-grid.shop-locked,
+.item-market-grid.shop-locked {
+  outline: 2.5px dashed #d97706;
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+
 .lock-mini {
   background: var(--surface-elevated);
   border: 1.5px solid var(--ink);

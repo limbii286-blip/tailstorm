@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeSynergies } from '../game/data/synergies';
-import { createInitialRunState } from '../game/simulation/engine';
+import { createInitialRunState, GameEngine } from '../game/simulation/engine';
 import {
   buyHero,
   canBuyHero,
@@ -137,5 +137,20 @@ describe('Shop, Merging & Synergies', () => {
 
     state.shopLevel = 5;
     expect(upgradeShopLevel(state)).toBe(false);
+  });
+
+  it('preserves both hero shop and item market across rounds when shopLocked is true', () => {
+    const engine = new GameEngine();
+    engine.startRun('meadow_scouts');
+    engine.openShop();
+    const savedHeroes = engine.state.shopSlots.map((sl) => ({ ...sl }));
+    const savedRelics = engine.state.relicShopSlots.map((sl) => ({ ...sl }));
+
+    engine.state.shopLocked = true;
+    engine.openShop();
+
+    expect(engine.state.shopLocked).toBe(false);
+    expect(engine.state.shopSlots).toEqual(savedHeroes);
+    expect(engine.state.relicShopSlots).toEqual(savedRelics);
   });
 });

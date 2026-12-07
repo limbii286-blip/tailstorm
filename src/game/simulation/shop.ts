@@ -295,11 +295,13 @@ export function pickRelicDraft(state: RunState, relicId: string): boolean {
 export function rerollShop(state: RunState): boolean {
   if (state.freeRerolls > 0) {
     state.freeRerolls -= 1;
+    state.shopLocked = false;
     state.shopSlots = rollHeroShop(state.shopLevel, state.shopSlots);
     return true;
   }
   if (state.gold < state.rerollCost) return false;
   state.gold -= state.rerollCost;
+  state.shopLocked = false;
   state.shopSlots = rollHeroShop(state.shopLevel, state.shopSlots);
   return true;
 }

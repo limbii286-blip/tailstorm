@@ -445,6 +445,7 @@ export interface RunState {
   score: number;
   gold: number;
   shopLevel: number;
+  shopLocked: boolean;
   rerollCost: number;
   freeRerolls: number;
   healCost: number;
