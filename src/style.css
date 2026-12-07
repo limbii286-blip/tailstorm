@@ -217,6 +217,7 @@ body {
   gap: 16px;
   pointer-events: auto;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .title-hero-card {
@@ -1167,6 +1168,8 @@ body {
   justify-content: center;
   padding: 20px;
   pointer-events: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-card {
@@ -1176,6 +1179,7 @@ body {
   padding: 22px 26px;
   max-width: 780px;
   width: 100%;
+  margin: auto;
   box-shadow: 0 8px 0 var(--ink), 0 24px 60px rgba(43, 36, 64, 0.35);
   display: flex;
   flex-direction: column;
@@ -1459,9 +1463,14 @@ body {
   .joy-knob { width: 40px; height: 40px; }
   .mobile-action-group { right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
   .touch-dash { width: 68px; height: 68px; font-size: 12px; }
+  .title-overlay { justify-content: flex-start; padding: 10px 14px; gap: 10px; }
+  .title-hero-card { padding: 14px 20px; gap: 8px; margin: auto 0; }
+  .title-logo { font-size: 36px; }
+  .modal-backdrop { align-items: flex-start; padding: 10px 14px; }
+  .modal-card { padding: 14px 18px; gap: 10px; margin: auto 0; }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (pointer: coarse) and (max-height: 560px) {
   .snkrx-shop {
     height: 100dvh;
     padding: 10px 10px calc(76px + env(safe-area-inset-bottom));
