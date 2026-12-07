@@ -108,6 +108,9 @@ export class SoundManager {
     if (!music) {
       this.stopMusic();
     } else if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
       this.startMusic();
     }
   }
@@ -161,7 +164,7 @@ export class SoundManager {
       this.musicFilter.Q.value = 0.6;
 
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = 0.68;
+      this.musicBus.gain.value = 0.9;
       this.musicBus.connect(this.musicFilter);
       this.musicFilter.connect(this.compressor);
 
@@ -646,7 +649,7 @@ export class SoundManager {
       // 1. Lush floating Rhodes/pad chords every 8 steps
       if (s % 8 === 0) {
         const chord = track.chords[Math.floor(s / 8) % track.chords.length];
-        this.playCozyChord(chord, this.isShop ? 0.015 : 0.019, 1.85);
+        this.playCozyChord(chord, this.isShop ? 0.032 : 0.042, 1.85);
       }
 
       // 2. Warm kalimba melody
@@ -657,7 +660,7 @@ export class SoundManager {
           const pitchMult = this.isBoss ? 1.059 : 1;
           this.playKalimba(
             melodyNote * pitchMult,
-            this.isShop ? 0.042 : 0.056,
+            this.isShop ? 0.085 : 0.115,
             this.isShop ? 0.62 : 0.46,
           );
         }
@@ -666,19 +669,19 @@ export class SoundManager {
       // 3. Warm soft upright/ukulele bass
       if (s % 4 === 0) {
         const bassFreq = track.bass[Math.floor(s / 4) % track.bass.length];
-        this.playSoftBass(bassFreq, this.isShop ? 0.036 : 0.05, 0.52);
+        this.playSoftBass(bassFreq, this.isShop ? 0.07 : 0.095, 0.52);
       } else if (!this.isShop && s % 4 === 2) {
         const bassFreq = track.bass[Math.floor(s / 4) % track.bass.length];
-        this.playSoftBass(bassFreq * 1.5, 0.026, 0.34);
+        this.playSoftBass(bassFreq * 1.5, 0.05, 0.34);
       }
 
       // 4. Gentle bongo & brushed shaker rhythm during Wave Combat (never in Shop)
       if (!this.isShop) {
         const hit = COZY_PERC_PATTERN[s % 16];
         if (hit === 1) {
-          this.playSoftBongo(this.isBoss ? 0.052 : 0.042, s % 8 === 0 ? 155 : 185);
+          this.playSoftBongo(this.isBoss ? 0.09 : 0.075, s % 8 === 0 ? 155 : 185);
         } else if (hit === 2 && (this.isBoss || this.intensity >= 0.15 || s % 4 === 2)) {
-          this.playSoftShaker(0.014);
+          this.playSoftShaker(0.024);
         }
       }
 
@@ -686,7 +689,7 @@ export class SoundManager {
       if (!this.isShop && (s === 12 || s === 28 || (this.intensity >= 0.4 && s === 20))) {
         const sparkleNote = melodyNote > 0 ? melodyNote : track.melody[0];
         if (sparkleNote > 0) {
-          this.playCelesta(sparkleNote * 2, 0.02, 0.55);
+          this.playCelesta(sparkleNote * 2, 0.045, 0.55);
         }
       }
 

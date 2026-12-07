@@ -79,12 +79,12 @@ export function drawEnemy(
 
   // Pond water-ripple spawn telegraph
   if (e.spawnDelay > 0) {
-    const t = 1 - e.spawnDelay / 0.55;
+    const t = Math.max(0, Math.min(1, 1 - e.spawnDelay / 0.95));
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.rotate(time * 6);
     ctx.beginPath();
-    ctx.arc(0, 0, e.radius * (0.4 + t * 0.78), 0, Math.PI * 2);
+    ctx.arc(0, 0, Math.max(4, e.radius * (0.4 + t * 0.78)), 0, Math.PI * 2);
     ctx.strokeStyle = e.isElite ? '#FFD166' : '#FF2E63';
     ctx.lineWidth = 3;
     ctx.setLineDash([7, 4]);

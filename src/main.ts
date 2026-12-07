@@ -133,6 +133,7 @@ const hud = new GameHud(uiLayer, engine, {
     engine.saveActiveRun();
   },
   onToggleAudio: () => {
+    sound.unlock();
     sound.setPrefs(engine.persistent.sfxEnabled, engine.persistent.musicEnabled);
     savePersistentData(engine.persistent);
   },
