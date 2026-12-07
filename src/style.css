@@ -315,12 +315,6 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  animation: popDrawer 0.16s ease-out;
-}
-
-@keyframes popDrawer {
-  0% { transform: scale(0.95); opacity: 0; }
-  100% { transform: scale(1); opacity: 1; }
 }
 
 .starter-grid {

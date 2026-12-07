@@ -84,32 +84,43 @@ export class GameHud {
     const s = this.engine.state;
     const toastActive = s.mergeToast && Date.now() - s.mergeToast.ts < 2200 ? s.mergeToast.ts : 0;
     const achActive = s.achievementToast && Date.now() - s.achievementToast.ts < 2800 ? s.achievementToast.ts : 0;
-    const key = [
-      s.phase,
-      s.paused,
-      this.codexOpen,
-      this.codexTab,
-      s.wave,
-      s.difficulty,
-      s.shopLevel,
-      s.shopLocked,
-      s.gold,
-      s.combo >= 3 ? s.combo : 0,
-      s.healedThisShop,
-      s.controlMode,
-      toastActive,
-      achActive,
-      this.engine.selectedStarterId,
-      this.engine.selectedDifficulty,
-      this.engine.persistent.sfxEnabled,
-      this.engine.persistent.musicEnabled,
-      s.squad.map((h) => `${h.uid}:${h.tier}:${h.alive ? 1 : 0}:${Math.round(h.hp)}`).join(','),
-      s.shopSlots.map((sl) => `${sl.heroId}:${sl.locked ? 1 : 0}:${sl.sold ? 1 : 0}`).join(','),
-      s.relicShopSlots.map((sl) => `${sl.relicId}:${sl.sold ? 1 : 0}`).join(','),
-      s.relicDraftOptions.join(','),
-      s.crossroadsOptions.map((o) => o.id).join(','),
-      s.relics.join(','),
-    ].join('|');
+    const key =
+      s.phase === 'title' && !this.codexOpen
+        ? [
+            'title',
+            this.setupOpen,
+            this.engine.selectedStarterId,
+            this.engine.selectedDifficulty,
+            this.engine.persistent.bestWave,
+            this.engine.persistent.bestScore,
+            this.engine.persistent.achievements.length,
+          ].join('|')
+        : [
+            s.phase,
+            s.paused,
+            this.codexOpen,
+            this.codexTab,
+            s.wave,
+            s.difficulty,
+            s.shopLevel,
+            s.shopLocked,
+            s.gold,
+            s.combo >= 3 ? s.combo : 0,
+            s.healedThisShop,
+            s.controlMode,
+            toastActive,
+            achActive,
+            this.engine.selectedStarterId,
+            this.engine.selectedDifficulty,
+            this.engine.persistent.sfxEnabled,
+            this.engine.persistent.musicEnabled,
+            s.squad.map((h) => `${h.uid}:${h.tier}:${h.alive ? 1 : 0}:${Math.round(h.hp)}`).join(','),
+            s.shopSlots.map((sl) => `${sl.heroId}:${sl.locked ? 1 : 0}:${sl.sold ? 1 : 0}`).join(','),
+            s.relicShopSlots.map((sl) => `${sl.relicId}:${sl.sold ? 1 : 0}`).join(','),
+            s.relicDraftOptions.join(','),
+            s.crossroadsOptions.map((o) => o.id).join(','),
+            s.relics.join(','),
+          ].join('|');
 
     if (!force && key === this.lastKey) {
       this.updateLiveMeters();
